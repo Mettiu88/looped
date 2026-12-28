@@ -2,9 +2,9 @@
 
 What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.1.0-beta.1 - 2026-12-28
 
-The first version.
+A trial of the first version.
 
 - Four decks for MP3, WAV, AIFF, FLAC and M4A files, with coloured waveforms.
 - Mixer with gain, equaliser, filter, crossfader and limiter, and headphones on sound cards with four outputs.
