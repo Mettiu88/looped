@@ -1,0 +1,11 @@
+#!/bin/sh
+# Code changes must come with documentation, or with the reason why not. See CONTRIBUTING.md.
+git rev-parse --quiet --verify MERGE_HEAD >/dev/null && exit 0
+
+git diff --cached --quiet -- crates && exit 0
+git diff --cached --quiet -- docs || exit 0
+grep -Eq '^No-docs: *[^ ]' "$1" && exit 0
+
+echo "commit-msg: this commit changes crates/ but not docs/." >&2
+echo "Update the documents, or add a line to the message: No-docs: <reason>" >&2
+exit 1

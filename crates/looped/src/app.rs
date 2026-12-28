@@ -1,0 +1,2272 @@
+//! Main window.
+
+mod connections;
+mod cues;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use looped_engine::{Beats, Command, DECKS, DeckId, crossfader_gains};
+
+use crate::audio::{self, Backend, Device, Output};
+use crate::beats::{self, Batch, Change, Found, TrackBeats};
+use crate::console::hands::{self, Hands, Use, Wheels};
+use crate::console::{Arrow, Console, DeckLights, Event, Midi, PORT_NAME, Screen};
+use crate::database::Database;
+use crate::deck::{Deck, Held};
+use crate::desktop::Desktop;
+use crate::effects::{self, Effects};
+use crate::fader::{self, Colours, Fader};
+use crate::icons::{self, Icon};
+use crate::key::{self, Key, TrackKey};
+use crate::knob::{self, Knob};
+use crate::library::{Dragged, Library, Places, Playing, Record, Request};
+use crate::meter::{Meter, Way};
+use crate::pickup;
+use crate::points::SLOTS;
+use crate::preferences::{self, Preferences};
+use crate::recorder::{Disk, Recorder};
+use crate::sampler::{self, Sampler};
+use crate::settings::{Card, Settings};
+use crate::style::{self, Button, DIM, GREEN, INK, RED, YELLOW};
+use crate::tempo;
+use crate::updates::{State, Updater, Updates};
+use crate::waveform_view::{self, Zoom};
+
+use connections::Connections;
+
+pub const WINDOW_SIZE: [f32; 2] = [1160.0, 1080.0];
+pub const MIN_WINDOW_SIZE: [f32; 2] = [1160.0, 940.0];
+/// Of the bar at the top, without its messages.
+const BAR_HEIGHT: f32 = 36.0;
+/// Of title, times, whole track and pads.
+const HEADING_HEIGHT: f32 = 172.0;
+/// Height of decks and mixer. The library takes the rest of the window.
+const DECKS_HEIGHT: f32 = 340.0;
+/// Space in the mixer for the knobs of a deck.
+const CHANNEL_WIDTH: f32 = knob::WIDTH;
+/// And for its volume, with the level beside it.
+const VOLUME_WIDTH: f32 = 80.0;
+const METER_WIDTH: f32 = 12.0;
+/// How far the crossfader and the master go from one end to the other.
+const CROSSFADER_LENGTH: f32 = 200.0;
+const MASTER_LENGTH: f32 = 90.0;
+/// Of all the scrolling waveforms together.
+const WAVEFORMS_HEIGHT: f32 = 164.0;
+/// In a low window with the sampler open they leave some room for the library, but they never
+/// get lower than this.
+const MIN_WAVEFORMS_HEIGHT: f32 = 110.0;
+const MIN_LIBRARY_HEIGHT: f32 = 118.0;
+/// Of what is at the right of the bar: from the master to the preferences.
+const SWITCHES_WIDTH: f32 = 628.0;
+/// From the top: those of a side are close to each other.
+const WAVEFORMS: [DeckId; DECKS] = [DeckId::A, DeckId::C, DeckId::B, DeckId::D];
+/// How long the limiter is shown after it has worked, in seconds.
+const LIMITING_SECONDS: f32 = 0.5;
+/// How often to check whether the console is there, in seconds.
+const CONSOLE_CHECK_SECONDS: f64 = 1.0;
+/// How often to save what has changed, in seconds.
+const SAVE_EVERY: f64 = 2.0;
+/// Where eframe keeps the place of the window.
+const WINDOW_KEY: &str = "window";
+/// How far a step of the edge of the wheel moves a playing track, in seconds.
+const PUSH_STEP: f64 = 0.0001;
+/// The same for a wheel turned with Shift, playing or not: 30 seconds for each turn.
+const TRAVEL_STEP: f64 = 0.03;
+const DECK_WIDTH: f32 = 216.0;
+/// Of the buttons of a deck, beside its tempo.
+const TRANSPORT_WIDTH: f32 = 120.0;
+/// Below this level, from 0 to 1, the audience does not notice a deck.
+const AUDIBLE: f32 = 0.1;
+/// Closer than this, two tempos are the same, in BPM.
+const SAME_BPM: f64 = 0.05;
+
+pub struct App {
+    backend: Box<dyn Backend>,
+    desktop: Box<dyn Desktop>,
+    midi: Box<dyn Midi>,
+    context: egui::Context,
+    console: Option<Console>,
+    hands: Arc<Hands>,
+    wheels: Wheels,
+    /// Why the console does not work, if it is there.
+    console_error: Option<String>,
+    /// Seconds since the last check of the console.
+    console_checked: f64,
+    /// Time of the window and of the computer at the last call of `logic`.
+    last_update: (f64, Instant),
+    connections: Connections,
+    output: Option<Output>,
+    /// Below the output, to be dropped after it: closing the output ends a recording.
+    recorder: Recorder,
+    decks: [Deck; DECKS],
+    /// The deck that the controls of each side are for, in the window and on the console.
+    chosen: [DeckId; 2],
+    crossfader: f32,
+    /// Where it was before the console began to move it by itself.
+    before_cut: Option<f32>,
+    master: f32,
+    /// From 0, only the decks chosen with Cue, to 1, only the mix.
+    cue_mix: f32,
+    headphones: f32,
+    zoom: Zoom,
+    /// Whether cues, loops and jumps keep to the beats.
+    quantise: bool,
+    /// Whether tracks are brought to the same loudness.
+    auto_gain: bool,
+    /// How many times a deck was started.
+    starts: u64,
+    /// Whether the console shows the remaining time, instead of the elapsed one.
+    shows_remaining: bool,
+    library: Library,
+    database: Database,
+    /// The analysis of many tracks, if it is going on.
+    analysis: Option<Batch>,
+    /// Seconds since the program started.
+    time: f64,
+    sampler: Sampler,
+    effects: Effects,
+    /// Whether the panel of the sampler is open.
+    shows_sampler: bool,
+    preferences: Preferences,
+    updater: Updater,
+    /// The preferences were opened since a new version was found.
+    knows_of_update: bool,
+    /// Their window is open, over everything else.
+    shows_preferences: bool,
+    /// And in it the list of the libraries that looped is made of.
+    shows_libraries: bool,
+    /// The dialog to choose a folder is open, for the library.
+    picking: Option<Receiver<Option<PathBuf>>>,
+    /// The same, for the recordings.
+    picking_recordings: Option<Receiver<Option<PathBuf>>>,
+    /// The dialog to choose a file is open, for a slot of the sampler.
+    picking_sample: Option<(usize, Receiver<Option<PathBuf>>)>,
+    deck_meters: [Meter; DECKS],
+    master_meter: Meter,
+    /// Seconds for which it is still to be shown that the limiter works.
+    limiting: f32,
+    error: Option<String>,
+    /// The settings as they were last saved, and seconds since then.
+    saved: (Option<Settings>, f64),
+    /// The last place of the window when it was not minimised, as eframe writes it.
+    window: Option<String>,
+}
+
+impl App {
+    pub fn new(
+        context: &egui::Context,
+        backend: Box<dyn Backend>,
+        desktop: Box<dyn Desktop>,
+        midi: Box<dyn Midi>,
+        disk: Arc<dyn Disk>,
+        updates: Arc<dyn Updates>,
+        places: Places,
+    ) -> Self {
+        style::apply(context);
+        let (database, database_error) = match Database::open(&places.data) {
+            Ok(database) => (database, None),
+            Err(error) => (
+                Database::in_memory().expect("a database in memory needs nothing"),
+                Some(format!("Nothing will be saved: {error:#}")),
+            ),
+        };
+        let analysed = database.all_known().unwrap_or_default();
+        let mut sampler = Sampler::new(database.samples().unwrap_or_else(|error| {
+            tracing::warn!("cannot read the sampler: {error:#}");
+            Default::default()
+        }));
+        let (settings, settings_error) = match database.settings() {
+            Ok(settings) => (settings.unwrap_or_default(), None),
+            Err(error) => (
+                Settings::default(),
+                Some(format!(
+                    "The settings cannot be read, so they are the usual ones: {error:#}"
+                )),
+            ),
+        };
+        sampler.set_volume(settings.sampler_volume);
+        if !settings.has_sounds && sampler.is_empty() {
+            sampler.fill();
+        }
+        let (lists, lists_error) = match database.lists() {
+            Ok(lists) => (lists, None),
+            Err(error) => (
+                Default::default(),
+                Some(format!("The playlists cannot be read: {error:#}")),
+            ),
+        };
+        let mut library = Library::new(places, analysed, lists);
+        library.follow_preferences(&settings.preferences);
+        library.check_night(desktop.now().seconds);
+        library.set_view(&settings.source, settings.order);
+        let second = |side: usize| settings.second[side];
+        let mut app = Self {
+            backend,
+            desktop,
+            midi,
+            context: context.clone(),
+            console: None,
+            hands: Arc::default(),
+            wheels: Wheels::default(),
+            console_error: None,
+            console_checked: 0.0,
+            last_update: (0.0, Instant::now()),
+            connections: Connections::new(settings.card.clone()),
+            output: None,
+            recorder: Recorder::new(disk),
+            decks: Default::default(),
+            chosen: [
+                if second(0) { DeckId::C } else { DeckId::A },
+                if second(1) { DeckId::D } else { DeckId::B },
+            ],
+            crossfader: 0.0,
+            before_cut: None,
+            master: settings.master,
+            cue_mix: settings.cue_mix,
+            headphones: settings.headphones,
+            zoom: Zoom::at(settings.zoom),
+            quantise: settings.quantise,
+            auto_gain: settings.auto_gain,
+            starts: 0,
+            shows_remaining: settings.shows_remaining,
+            library,
+            database,
+            analysis: None,
+            time: 0.0,
+            sampler,
+            effects: Effects::new(settings.effects),
+            shows_sampler: settings.shows_sampler,
+            preferences: settings.preferences,
+            updater: Updater::new(updates),
+            knows_of_update: false,
+            shows_preferences: false,
+            shows_libraries: false,
+            picking: None,
+            picking_recordings: None,
+            picking_sample: None,
+            deck_meters: ["Level A", "Level B", "Level C", "Level D"].map(Meter::new),
+            master_meter: Meter::new("Mix level"),
+            limiting: 0.0,
+            error: None,
+            saved: (None, 0.0),
+            window: None,
+        };
+        for (deck, settings) in app.decks.iter_mut().zip(settings.decks) {
+            deck.restore(settings);
+        }
+        app.recorder.chosen = app.preferences.recordings.as_ref().map(Into::into);
+        if app.preferences.check_updates {
+            app.updater.check(true);
+        }
+        app.refresh_devices();
+        if let Some(error) = database_error.or(settings_error).or(lists_error) {
+            app.fail(error);
+        }
+        app
+    }
+
+    /// Everything that is found again the next time.
+    fn settings(&self) -> Settings {
+        let (source, order) = self.library.view();
+        Settings {
+            card: self.connections.card.clone(),
+            decks: self.decks.each_ref().map(Deck::settings),
+            second: self
+                .chosen
+                .map(|deck| matches!(deck, DeckId::C | DeckId::D)),
+            master: self.master,
+            cue_mix: self.cue_mix,
+            headphones: self.headphones,
+            effects: self.effects.settings().clone(),
+            sampler_volume: self.sampler.volume(),
+            shows_sampler: self.shows_sampler,
+            has_sounds: true,
+            zoom: self.zoom.index(),
+            quantise: self.quantise,
+            auto_gain: self.auto_gain,
+            shows_remaining: self.shows_remaining,
+            source,
+            order,
+            preferences: self.preferences.clone(),
+        }
+    }
+
+    /// Something was chosen in the page: from now on it is like that.
+    fn follow_preferences(&mut self) {
+        let sharp = self.preferences.sharp_crossfader;
+        self.send(Command::SetSharpCrossfader(sharp));
+        self.recorder.chosen = self.preferences.recordings.as_ref().map(Into::into);
+        self.library.follow_preferences(&self.preferences);
+        self.library.check_night(self.desktop.now().seconds);
+        self.save_settings();
+    }
+
+    /// Whether closing now would be noticed.
+    fn is_busy(&self) -> bool {
+        self.decks.iter().any(|deck| deck.playing)
+            || self.sampler.is_playing()
+            || self.recorder.is_recording()
+            || self.recorder.is_saving()
+    }
+
+    fn update_version(&mut self) {
+        if self.updater.update(self.is_busy()) {
+            self.quit();
+        }
+    }
+
+    /// As if the user had closed the window: everything is saved.
+    fn quit(&self) {
+        self.context.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    fn save_settings(&mut self) {
+        let settings = Some(self.settings());
+        if self.saved.0 != settings {
+            let saved = settings
+                .iter()
+                .try_for_each(|s| self.database.save_settings(s));
+            if let Err(error) = saved {
+                self.fail(format!("{error:#}"));
+            }
+            self.saved.0 = settings;
+        }
+        self.saved.1 = 0.0;
+    }
+
+    /// Nobody will release them any more.
+    fn release_console_buttons(&mut self) {
+        if let Some(position) = self.before_cut.take() {
+            self.move_crossfader(position);
+        }
+        self.wheels = Wheels::default();
+        for deck in DeckId::ALL {
+            self.release(deck);
+            self.decks[deck as usize].forget_controls();
+        }
+    }
+
+    /// Lets go of everything that is held on a deck.
+    fn release(&mut self, deck: DeckId) {
+        self.send(Command::Hold(deck, false));
+        self.send_into_effects(deck, false);
+        for slot in 0..SLOTS {
+            self.pad(deck, slot, false, false);
+        }
+        let state = &mut self.decks[deck as usize];
+        state.mode_held = None;
+        state.window_pad = None;
+        state.cue_button = false;
+        state.scrub = None;
+        state.tempo.release();
+        if let Some(held) = state.preview {
+            self.end_preview(deck, held);
+        }
+    }
+
+    /// Passes the controls of a side to a deck. The other one goes on as it is.
+    fn choose(&mut self, deck: DeckId) {
+        let previous = std::mem::replace(&mut self.chosen[deck.side()], deck);
+        if previous == deck {
+            return;
+        }
+        self.release(previous);
+        let pair = [deck as usize, previous as usize];
+        if let Ok([state, previous]) = self.decks.get_disjoint_mut(pair) {
+            state.take_controls(previous);
+        }
+    }
+
+    /// The deck that SYNC follows: one that is playing, if possible the one in front of this.
+    fn leader(&self, deck: DeckId) -> DeckId {
+        let opposite = self.chosen[1 - deck.side()];
+        let mut candidates = [opposite].into_iter().chain(DeckId::ALL);
+        candidates
+            .find(|other| *other != deck && self.decks[*other as usize].playing)
+            .unwrap_or(opposite)
+    }
+
+    /// Does what was asked on the console, and lights it up.
+    fn update_console(&mut self, elapsed: f64) {
+        self.check_console(elapsed);
+        while let Some(event) = self.console.as_mut().and_then(Console::event) {
+            self.handle(event);
+        }
+        self.travel();
+        self.update_held_modes();
+        let lights = DeckId::ALL.map(|deck| {
+            let state = &self.decks[deck as usize];
+            DeckLights {
+                play: state.playing,
+                cue: state.is_at_cue_point(),
+                headphones: state.channel.is_cued(),
+                looping: state.looping.is_some(),
+                scratch: self.hands.can_scratch(deck),
+                pad_mode: state.pad_mode,
+                pads: std::array::from_fn(|slot| state.is_pad_lit(slot, &self.sampler, self.time)),
+                level: self.deck_meters[deck as usize].filled(),
+            }
+        });
+        let screens = DeckId::ALL.map(|deck| self.screen(deck));
+        let in_use = self.decks.iter().any(|deck| deck.in_effects);
+        let effects = self.effects.lights(in_use, self.time);
+        let Some(console) = &mut self.console else {
+            return;
+        };
+        let is_there = console.show(lights, self.chosen, effects).is_ok()
+            && console
+                .show_screens(screens, self.shows_remaining, elapsed)
+                .is_ok();
+        if !is_there {
+            self.disconnect_console();
+        }
+    }
+
+    /// What the console shows on the screen of a deck.
+    fn screen(&self, deck: DeckId) -> Screen {
+        let state = &self.decks[deck as usize];
+        let key_lock = state.key_lock;
+        if state.track.is_none() {
+            return Screen {
+                key_lock,
+                ..Screen::default()
+            };
+        }
+        let bpm = state.bpm();
+        // Not with a rough one: arrows that go off would say that the tempos are the same.
+        let other = self.decks[self.leader(deck) as usize].bpm();
+        let missing = bpm.zip(other).map(|(bpm, other)| {
+            let (_, speed) = beats::closest(bpm, other);
+            bpm * (speed - 1.0)
+        });
+        Screen {
+            bpm: bpm.or(state.rough_bpm()).unwrap_or(0.0),
+            tempo: state.tempo.speed() - 1.0,
+            key_lock,
+            position: state.shown_position(),
+            duration: state.duration(),
+            arrow: match missing {
+                Some(missing) if missing > SAME_BPM => Some(Arrow::Faster),
+                Some(missing) if missing < -SAME_BPM => Some(Arrow::Slower),
+                _ => None,
+            },
+        }
+    }
+
+    fn send_into_effects(&mut self, deck: DeckId, on: bool) {
+        self.decks[deck as usize].in_effects = on;
+        self.send(Command::SetEffectSend(deck, on));
+    }
+
+    fn move_crossfader(&mut self, position: f32) {
+        self.crossfader = position;
+        self.send(Command::SetCrossfader(position));
+    }
+
+    fn handle(&mut self, event: Event) {
+        let scratch = |deck| self.hands.can_scratch(deck);
+        match self.wheels.take(&event, scratch) {
+            Some(Use::Push(deck, steps)) => self.push(deck, steps),
+            Some(Use::Travel(deck, steps)) => {
+                self.decks[deck as usize].travelling += f64::from(steps) * TRAVEL_STEP;
+            }
+            // The engine knows already.
+            Some(Use::Hold(..) | Use::Scratch(..)) | None => {}
+        }
+        match event {
+            Event::Play(deck) => {
+                let state = &mut self.decks[deck as usize];
+                if state.preview.take().is_some() && state.playing {
+                    // It is already playing, and now goes on.
+                } else if self.can_play(deck) {
+                    self.set_playing(deck, !self.decks[deck as usize].playing);
+                }
+            }
+            Event::Sync(deck) => self.sync(deck),
+            Event::LeaveSync(deck) => self.decks[deck as usize].tempo.leave_sync(),
+            Event::KeyLock(deck) => {
+                let state = &mut self.decks[deck as usize];
+                state.key_lock = !state.key_lock;
+                let command = Command::SetKeyLock(deck, state.key_lock);
+                self.send(command);
+            }
+            Event::Cue(deck, pressed) => self.cue(deck, pressed),
+            Event::Loop(deck) => self.toggle_loop(deck),
+            Event::HalveLoop(deck) => self.scale_loop(deck, 0.5),
+            Event::DoubleLoop(deck) => self.scale_loop(deck, 2.0),
+            Event::LoopIn(deck) => self.loop_in(deck),
+            Event::LoopOut(deck) => self.loop_out(deck),
+            Event::Pad(deck, slot, pressed, shift) => self.pad(deck, slot, pressed, shift),
+            Event::PadMode(deck, mode) => self.pad_mode(deck, mode),
+            Event::HeadphoneCue(deck) => {
+                let command = self.decks[deck as usize].channel.toggle_cue(deck);
+                self.send(command);
+            }
+            Event::Bend(deck, bend) => self.decks[deck as usize].tempo.bend(bend),
+            Event::Choose(deck) => self.choose(deck),
+            // Done above.
+            Event::Shift(..) | Event::Touch(..) | Event::Jog(..) => {}
+            Event::ScratchMode(deck) => {
+                self.hands.set_scratch(deck, !self.hands.can_scratch(deck));
+            }
+            Event::Tempo(deck, position) => {
+                self.decks[deck as usize].tempo.move_fader(position);
+            }
+            Event::Knob(deck, knob, position) => {
+                let command = self.decks[deck as usize].channel.turn(deck, knob, position);
+                self.send_all(command);
+            }
+            Event::Effect(effect) => {
+                let commands = self.effects.choose(effect, self.wheels.is_shift_held());
+                self.send_all(commands);
+            }
+            Event::Lever(side, on) => self.send_into_effects(self.chosen[side], on),
+            Event::EffectMix(mix) => {
+                let command = self.effects.set_mix(mix);
+                self.send(command);
+            }
+            Event::EffectBeats(steps) => {
+                let command = self.effects.change_beats(steps);
+                self.send(command);
+            }
+            Event::Browse(steps) => self.library.browse(steps, self.time),
+            Event::BrowsePress => self.library.change_focus(),
+            Event::BrowseShiftPress => self.library.queue_selected(),
+            Event::Load(deck) => self.load_selected(deck),
+            Event::Volume(deck, volume) => {
+                let state = &mut self.decks[deck as usize];
+                let value = f64::from(state.volume);
+                if state
+                    .volume_pickup
+                    .moved(volume.into(), value, pickup::CLOSE)
+                {
+                    state.volume = volume;
+                    self.send(Command::SetVolume(deck, volume));
+                }
+            }
+            Event::Crossfader(position) => {
+                // The engine knows already. An older position must not cover a newer one.
+                self.before_cut = None;
+                self.crossfader = position;
+            }
+            Event::Cut(position) => {
+                self.before_cut.get_or_insert(self.crossfader);
+                self.crossfader = position;
+            }
+            Event::Master(volume) => {
+                self.master = volume;
+                self.send(Command::SetMaster(volume));
+            }
+            Event::CueMix(position) => {
+                self.cue_mix = position;
+                self.send(Command::SetCueMix(position));
+            }
+            Event::Headphones(volume) => {
+                self.headphones = volume;
+                self.send(Command::SetHeadphones(volume));
+            }
+        }
+    }
+
+    fn is_scratching(&self, deck: DeckId) -> bool {
+        let output = self.output.as_ref();
+        output.is_some_and(|output| output.is_scratching(deck))
+    }
+
+    /// The edge of the wheel was turned.
+    fn push(&mut self, deck: DeckId, steps: i32) {
+        if self.is_scratching(deck) {
+            // Nobody holds the wheel, but it is still carrying the track.
+            return;
+        }
+        let state = &mut self.decks[deck as usize];
+        if state.playing {
+            state.tempo.jog(f64::from(steps) * PUSH_STEP);
+        } else if state.track.is_some() {
+            self.move_track(deck, f64::from(steps) * hands::STEP);
+        }
+    }
+
+    /// Goes where the wheels turned with Shift have brought the tracks.
+    fn travel(&mut self) {
+        for deck in DeckId::ALL {
+            let distance = std::mem::take(&mut self.decks[deck as usize].travelling);
+            if distance != 0.0 && self.decks[deck as usize].track.is_some() {
+                self.move_track(deck, distance);
+            }
+        }
+    }
+
+    fn can_sync(&self, deck: DeckId) -> bool {
+        let has_grid = |deck: DeckId| self.decks[deck as usize].grid().is_some();
+        has_grid(deck) && has_grid(self.leader(deck))
+    }
+
+    /// Gives a deck the tempo of another one and, if both are playing, its beats.
+    fn sync(&mut self, deck: DeckId) {
+        let leader = self.leader(deck);
+        let master = &self.decks[leader as usize];
+        let (Some(own), Some(others)) = (self.decks[deck as usize].grid(), master.grid()) else {
+            return;
+        };
+        let bpm = others.bpm * master.tempo.speed();
+        let (times, speed) = beats::closest(own.bpm, bpm);
+        let both_playing = master.playing && self.decks[deck as usize].playing;
+        self.decks[deck as usize].tempo.sync(speed);
+        self.update_speed(deck);
+        if both_playing {
+            // The same time between beats for both: that of the faster one.
+            let faster = |beats: Beats, times: f64| Beats {
+                every: beats.every / times.max(1.0),
+                ..beats
+            };
+            let (own, others) = (
+                faster(own.beats(), 1.0 / times),
+                faster(others.beats(), times),
+            );
+            self.send(Command::Align(deck, own, leader, others));
+        }
+    }
+
+    /// Does what was asked in the panel of the grid.
+    fn change_beats(&mut self, deck: DeckId, change: Change) {
+        let state = &mut self.decks[deck as usize];
+        let corrected = match change {
+            Change::Tap => match state.taps.add(state.shown_position()) {
+                Some(grid) => Some(grid),
+                None => return,
+            },
+            Change::Correct(grid) => grid,
+        };
+        let (Some(track), Some(beats)) = (&state.track, &mut state.beats) else {
+            return;
+        };
+        beats.corrected = corrected;
+        let (beats, path) = (*beats, track.path.clone());
+        let saved = self.database.save_corrected(&path, corrected);
+        self.beats_changed(&path, beats, saved);
+    }
+
+    /// The beats of a track were found or corrected: tells everybody.
+    fn beats_changed(&mut self, path: &Path, beats: TrackBeats, saved: anyhow::Result<()>) {
+        self.library
+            .set_bpm(path, beats.grid().map(|grid| grid.bpm), beats.rough_bpm);
+        // The same track may be on more than one deck.
+        for deck in &mut self.decks {
+            if deck.track.as_ref().is_some_and(|track| track.path == path) {
+                deck.beats = Some(beats);
+            }
+        }
+        if let Err(error) = saved {
+            self.fail(format!("{error:#}"));
+        }
+    }
+
+    /// Does what was asked in the list of the keys.
+    fn change_key(&mut self, deck: DeckId, corrected: Option<Key>) {
+        let state = &self.decks[deck as usize];
+        let (Some(track), Some(key)) = (&state.track, state.key) else {
+            return;
+        };
+        let path = track.path.clone();
+        let saved = self.database.save_corrected_key(&path, corrected);
+        self.key_changed(&path, TrackKey { corrected, ..key });
+        if let Err(error) = saved {
+            self.fail(format!("{error:#}"));
+        }
+    }
+
+    /// The key of a track was found or corrected: tells everybody.
+    fn key_changed(&mut self, path: &Path, key: TrackKey) {
+        self.library.set_key(path, key.key());
+        for deck in &mut self.decks {
+            if deck.track.as_ref().is_some_and(|track| track.path == path) {
+                deck.key = Some(key);
+            }
+        }
+    }
+
+    /// The end of the analysis of a track, that may have been corrected before.
+    fn analysed(&mut self, path: &Path, found: Found) {
+        let saved = self.database.save_found(path, &found);
+        let key = self.database.key(path).ok().flatten();
+        self.key_changed(
+            path,
+            key.unwrap_or(TrackKey {
+                found: found.key,
+                corrected: None,
+            }),
+        );
+        let known = self.database.beats(path).ok().flatten();
+        let beats = known.unwrap_or(TrackBeats {
+            found: found.tempo.grid,
+            corrected: None,
+            rough_bpm: found.tempo.rough_bpm,
+        });
+        self.beats_changed(path, beats, saved);
+    }
+
+    /// The deck to go on from: the last one started, among those that play. One that is held to
+    /// be heard has not started.
+    fn going_on(&self) -> Option<Playing> {
+        let is_playing = |deck: &DeckId| {
+            let state = &self.decks[*deck as usize];
+            state.playing && state.preview.is_none()
+        };
+        let playing = DeckId::ALL.into_iter().filter(is_playing);
+        let last = playing.max_by_key(|deck| self.decks[*deck as usize].started)?;
+        let state = &self.decks[last as usize];
+        Some(Playing {
+            deck: last,
+            key: state.heard_key(),
+            bpm: state.bpm().or(state.rough_bpm()),
+        })
+    }
+
+    /// Whether the audience hears a deck, and not only who is mixing.
+    fn is_heard(&self, deck: DeckId) -> bool {
+        let state = &self.decks[deck as usize];
+        let sides = crossfader_gains(self.crossfader, self.preferences.sharp_crossfader);
+        let level = state.volume * sides[deck.side()];
+        state.playing
+            && state.preview.is_none()
+            && self.output.is_some()
+            && self.master > 0.0
+            && level >= AUDIBLE
+    }
+
+    /// Notes what was played, and follows what is playing.
+    fn update_night(&mut self, elapsed: f64) {
+        for deck in DeckId::ALL {
+            if !self.is_heard(deck) {
+                continue;
+            }
+            let state = &mut self.decks[deck as usize];
+            state.heard += elapsed;
+            if !state.is_counted
+                && state.heard >= f64::from(self.preferences.played_after)
+                && let Some(track) = &state.track
+            {
+                state.is_counted = true;
+                let known = self.library.find(&track.path);
+                let track = known.unwrap_or_else(|| Record {
+                    path: track.path.clone(),
+                    title: track.title.clone(),
+                    artist: track.artist.clone().unwrap_or_default(),
+                    album: String::new(),
+                    genre: String::new(),
+                    bpm: None,
+                    key: None,
+                });
+                self.library.was_played(track, self.desktop.now());
+            }
+        }
+        self.library.follow(self.going_on(), self.time);
+        self.save_lists();
+    }
+
+    fn save_lists(&mut self) {
+        for change in self.library.take_changes() {
+            if let Err(error) = self.database.save_change(&change) {
+                self.fail(format!("{error:#}"));
+            }
+        }
+    }
+
+    /// The marks go away, and what is playing now counts again.
+    fn new_night(&mut self) {
+        self.library.end_night();
+        for deck in &mut self.decks {
+            deck.heard = 0.0;
+            deck.is_counted = false;
+        }
+    }
+
+    /// Brings the track of a deck to the common loudness, or leaves it as it is.
+    fn correct_loudness(&mut self, deck: DeckId) {
+        let state = &mut self.decks[deck as usize];
+        let track = state.track.as_ref().filter(|_| self.auto_gain);
+        let correction = track.map_or(0.0, |track| track.correction);
+        let command = state.channel.correct(deck, correction);
+        self.send(command);
+    }
+
+    /// Takes what was analysed since the last redraw.
+    fn update_beats(&mut self) {
+        for deck in DeckId::ALL {
+            let state = &mut self.decks[deck as usize];
+            if let Some(found) = state.take_found()
+                && let Some(path) = state.track.as_ref().map(|track| track.path.clone())
+            {
+                self.analysed(&path, found);
+            }
+        }
+        while let Some((path, found)) = self.analysis.as_mut().and_then(Batch::result) {
+            if let Some(found) = found {
+                self.analysed(&path, found);
+            }
+        }
+        if let Some(batch) = self.analysis.take_if(|batch| batch.is_finished()) {
+            self.library.analysis_ended = Some(match batch.unread {
+                0 => "Analysis finished".into(),
+                1 => "Analysis finished, 1 file could not be read".into(),
+                count => format!("Analysis finished, {count} files could not be read"),
+            });
+        }
+    }
+
+    /// Loads the track selected in the library.
+    fn load_selected(&mut self, deck: DeckId) {
+        if self.is_protected(deck) {
+            return;
+        }
+        let state = &mut self.decks[deck as usize];
+        let Some(entry) = self.library.selected() else {
+            state.message = Some("Select a track in the library first".into());
+            return;
+        };
+        if entry.exists {
+            state.load(entry.path.clone());
+        } else {
+            state.message = Some(format!("Cannot load {}: file not found", entry.title));
+        }
+    }
+
+    /// Whether nothing can be loaded on a deck now, and if so it says why.
+    fn is_protected(&mut self, deck: DeckId) -> bool {
+        let is_protected = self.preferences.protect_playing && self.is_heard(deck);
+        if is_protected {
+            let text = "Protected: pause it to load";
+            self.decks[deck as usize].message = Some(text.into());
+        }
+        is_protected
+    }
+
+    fn can_play(&self, deck: DeckId) -> bool {
+        self.output.is_some() && self.decks[deck as usize].track.is_some()
+    }
+
+    fn seek(&mut self, deck: DeckId, position: f64) {
+        let looping = self.decks[deck as usize].looping;
+        if looping.is_some_and(|active| !(active.start..active.end).contains(&position)) {
+            self.leave_loop(deck);
+        }
+        self.decks[deck as usize].jump_to(position);
+        self.send(Command::Seek(deck, position));
+    }
+
+    /// Moves a track by some seconds.
+    fn move_track(&mut self, deck: DeckId, seconds: f64) {
+        let state = &self.decks[deck as usize];
+        let target = state.position + seconds;
+        self.seek(deck, target.clamp(0.0, state.duration()));
+    }
+
+    /// The Cue button was pressed or released.
+    fn cue(&mut self, deck: DeckId, pressed: bool) {
+        if !self.can_play(deck) {
+            return;
+        }
+        let state = &mut self.decks[deck as usize];
+        if !pressed {
+            self.end_preview(deck, Held::Cue);
+        } else if !state.playing {
+            // At the end there is nothing to play.
+            if !state.is_at_end() {
+                state.cue_point = state.position;
+                state.preview = Some(Held::Cue);
+                self.set_playing(deck, true);
+            }
+        } else if state.preview.is_none() {
+            self.back_to_cue_point(deck);
+        }
+    }
+
+    /// Something was released: if the deck was playing because of it, it goes back and pauses.
+    fn end_preview(&mut self, deck: DeckId, held: Held) {
+        let state = &mut self.decks[deck as usize];
+        if state.preview == Some(held) {
+            state.preview = None;
+            self.back_to_cue_point(deck);
+        }
+    }
+
+    fn back_to_cue_point(&mut self, deck: DeckId) {
+        let cue_point = self.decks[deck as usize].cue_point;
+        self.set_playing(deck, false);
+        self.seek(deck, cue_point);
+    }
+
+    /// Tells the engine the speed of a deck, if it has changed.
+    fn update_speed(&mut self, deck: DeckId) {
+        let state = &mut self.decks[deck as usize];
+        let speed = state.tempo.current_speed();
+        if speed != state.sent_speed {
+            state.sent_speed = speed;
+            self.send(Command::SetSpeed(deck, speed as f32));
+        }
+    }
+
+    fn send_all(&mut self, commands: impl IntoIterator<Item = Command>) {
+        for command in commands {
+            self.send(command);
+        }
+    }
+
+    fn send(&mut self, command: Command) {
+        if let Some(output) = &mut self.output {
+            output.send(command);
+        }
+    }
+
+    /// Brings a new engine to the position of every control.
+    fn everything(&mut self) -> Vec<Command> {
+        let mut commands = vec![
+            Command::SetMaster(self.master),
+            Command::SetCrossfader(self.crossfader),
+            Command::SetSharpCrossfader(self.preferences.sharp_crossfader),
+            Command::SetCueMix(self.cue_mix),
+            Command::SetHeadphones(self.headphones),
+        ];
+        commands.extend(self.sampler.commands());
+        commands.extend(self.effects.commands());
+        for deck in DeckId::ALL {
+            let state = &mut self.decks[deck as usize];
+            state.sent_speed = state.tempo.current_speed();
+            commands.extend(state.commands(deck));
+        }
+        commands
+    }
+
+    /// Follows what happened outside the window since the last redraw.
+    fn update_decks(&mut self, elapsed: f64) {
+        let answer = self.picking.as_ref().map(Receiver::try_recv);
+        if !matches!(answer, Some(Err(TryRecvError::Empty))) {
+            self.picking = None;
+        }
+        if let Some(Ok(Some(folder))) = answer {
+            self.library.add_folder(folder);
+        }
+        let answer = self.picking_recordings.as_ref().map(Receiver::try_recv);
+        if !matches!(answer, Some(Err(TryRecvError::Empty))) {
+            self.picking_recordings = None;
+        }
+        if let Some(Ok(Some(folder))) = answer {
+            let is_usual = folder == self.recorder.usual_folder();
+            let folder = folder.to_string_lossy().into_owned();
+            self.preferences.recordings = (!is_usual).then_some(folder);
+            self.follow_preferences();
+        }
+        self.library.update();
+        self.update_sampler();
+        self.update_playback(elapsed);
+        self.update_beats();
+    }
+
+    fn update_sampler(&mut self) {
+        if let Some((slot, answer)) = &self.picking_sample {
+            match answer.try_recv() {
+                Ok(Some(file)) => self.sampler.load(*slot, &file),
+                Err(TryRecvError::Empty) => {}
+                _ => self.picking_sample = None,
+            }
+        }
+        let touched = self.sampler.update(self.output.as_ref());
+        self.sampler_touched(touched);
+    }
+
+    fn sampler_touched(&mut self, touched: sampler::Touched) {
+        self.send_all(touched.commands);
+        for slot in touched.changed {
+            if let Err(error) = self.database.save_sample(slot, self.sampler.sample(slot)) {
+                self.fail(format!("{error:#}"));
+            }
+        }
+        if let Some(slot) = touched.choose
+            && self.picking_sample.is_none()
+        {
+            self.picking_sample = Some((slot, self.desktop.pick_file()));
+        }
+    }
+
+    fn update_levels(&mut self, elapsed: f32) {
+        let levels = self.output.as_ref().map(Output::take_levels);
+        let levels = levels.unwrap_or_default();
+        for (meter, level) in self.deck_meters.iter_mut().zip(levels.decks) {
+            meter.update(level, elapsed);
+        }
+        self.master_meter.update(levels.master, elapsed);
+        self.limiting = if levels.limiting {
+            LIMITING_SECONDS
+        } else {
+            self.limiting - elapsed
+        };
+    }
+
+    fn update_playback(&mut self, elapsed: f64) {
+        for deck in DeckId::ALL {
+            let state = &mut self.decks[deck as usize];
+            if let Some(output) = &mut self.output {
+                output.update();
+                if output.stopped(deck) {
+                    state.playing = false;
+                }
+                state.follow(output.position(deck), output.is_scratching(deck), elapsed);
+            }
+            state.tempo.advance(elapsed, state.playing);
+            let beat = state.beat();
+            if beat != state.sent_beat {
+                state.sent_beat = beat;
+                self.send(Command::SetBeat(deck, beat as f32));
+            }
+            let state = &mut self.decks[deck as usize];
+            if let Some(audio) = state.take_loaded() {
+                if let Some(track) = &state.track {
+                    let known = self.database.beats(&track.path);
+                    state.beats = known.unwrap_or_else(|error| {
+                        tracing::warn!("{error:#}");
+                        None
+                    });
+                    state.key = self.database.key(&track.path).unwrap_or_default();
+                }
+                if state.beats.is_none() || state.key.is_none() {
+                    state.analyse();
+                }
+                let position = state.position;
+                self.send(Command::Load(deck, audio));
+                self.correct_loudness(deck);
+                if position > 0.0 {
+                    self.send(Command::Seek(deck, position));
+                }
+                self.forget_playing(deck);
+                self.find_points(deck);
+            }
+        }
+    }
+
+    /// A file goes to the deck on the side of the window where it was dropped, unless it was on
+    /// a slot of the sampler.
+    fn accept_dropped_files(&mut self, ui: &egui::Ui) {
+        let dropped = ui.input(|input| {
+            let path = input.raw.dropped_files.first()?.path().to_owned();
+            // The window does not follow the pointer during a drag: ask the system.
+            let window = input.viewport().inner_rect;
+            let pointer = self.desktop.pointer().zip(window).map_or_else(
+                || input.pointer.latest_pos(),
+                |(pointer, window)| {
+                    let pointer = pointer / input.pixels_per_point;
+                    Some(pointer - window.min.to_vec2())
+                },
+            );
+            Some((path, pointer))
+        });
+        let Some((path, pointer)) = dropped else {
+            return;
+        };
+        self.drop_at(ui, pointer.unwrap_or_default(), path);
+    }
+
+    /// Each half of the window is for the chosen deck of its side.
+    fn deck_at(&self, ui: &egui::Ui, point: egui::Pos2) -> DeckId {
+        let is_right = point.x >= ui.ctx().content_rect().center().x;
+        self.chosen[usize::from(is_right)]
+    }
+
+    fn drop_at(&mut self, ui: &egui::Ui, pointer: egui::Pos2, path: PathBuf) {
+        match self.sampler.slot_at(pointer) {
+            Some(slot) => self.sampler.load(slot, &path),
+            None => {
+                let deck = self.deck_at(ui, pointer);
+                if !self.is_protected(deck) {
+                    self.decks[deck as usize].load(path);
+                }
+            }
+        }
+    }
+
+    /// Where a track dragged from the library is let go, as for files.
+    fn accept_dragged_track(&mut self, ui: &egui::Ui, library: egui::Rect) {
+        let context = ui.ctx();
+        let Some(pointer) = context.pointer_latest_pos() else {
+            return;
+        };
+        let is_on_a_deck = pointer.y < library.top();
+        if ui.input(|input| input.pointer.any_released()) {
+            let track = egui::DragAndDrop::take_payload::<Dragged>(context);
+            if let Some(track) = track.filter(|_| is_on_a_deck) {
+                self.drop_at(ui, pointer, track.to_path_buf());
+            }
+        } else if egui::DragAndDrop::has_payload_of_type::<Dragged>(context) {
+            let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("dragged"));
+            let text = if let Some(slot) = self.sampler.slot_at(pointer) {
+                format!("Load on sample {}", slot + 1)
+            } else if is_on_a_deck {
+                format!("Load on deck {:?}", self.deck_at(ui, pointer))
+            } else {
+                let hint = self.library.drop_hint();
+                hint.unwrap_or("Drag to a deck").into()
+            };
+            context.layer_painter(layer).debug_text(
+                pointer + egui::vec2(16.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                ui.visuals().strong_text_color(),
+                text,
+            );
+        }
+    }
+
+    fn fail(&mut self, message: String) {
+        tracing::error!("{message}");
+        self.error = Some(message);
+    }
+
+    fn device_picker(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        let current = self.connections.current.as_ref();
+        let name = current.map_or("No device", |device| &device.name);
+        egui::ComboBox::from_id_salt("output-device")
+            .width(250.0)
+            .truncate()
+            .selected_text(name)
+            .show_ui(ui, |ui| {
+                for (index, device) in self.connections.devices.iter().enumerate() {
+                    // Two devices can share a name.
+                    ui.push_id(index, |ui| {
+                        let selected = current.is_some_and(|current| current.id == device.id);
+                        if ui.selectable_label(selected, &device.name).clicked() {
+                            chosen = Some(index);
+                        }
+                    });
+                }
+            })
+            .response
+            .on_hover_text("The sound card that plays the mix");
+        let refresh = Button {
+            name: "Refresh".into(),
+            hint: "looks for sound cards and console again",
+            icon: Some(Icon::Refresh),
+            ..Default::default()
+        };
+        if refresh.show(ui).clicked() {
+            self.refresh_devices();
+        } else if let Some(index) = chosen {
+            self.choose_card(index);
+        }
+    }
+}
+
+impl App {
+    /// The button that records, the time, and a way to find the files.
+    fn recording(&mut self, ui: &mut egui::Ui) {
+        let is_recording = self.recorder.is_recording();
+        let is_saving = self.recorder.is_saving();
+        let time = clock(self.recorder.seconds());
+        let button = Button {
+            name: "Rec".into(),
+            hint: "records the mix, or stops",
+            icon: Some(Icon::Record),
+            text: match (is_recording, is_saving) {
+                (true, _) => &format!("Rec {time}"),
+                (_, true) => "Saving",
+                _ => "Rec",
+            },
+            selected: is_recording,
+            enabled: self.output.is_some() && !is_saving,
+            // The same with and without the time.
+            size: egui::vec2(100.0, 26.0),
+            ..Default::default()
+        };
+        let shown = ui.scope(|ui| {
+            ui.visuals_mut().selection.bg_fill = RED;
+            button.show(ui)
+        });
+        let button = shown.inner;
+        if is_recording {
+            let text = format!("Recording {time}");
+            style::say(ui, button.rect, "recording", &text);
+        } else if is_saving {
+            style::say(ui, button.rect, "recording", "Saving the recording");
+        }
+        if let Some(output) = self.output.as_mut().filter(|_| button.clicked()) {
+            if is_recording {
+                self.recorder.stop(output);
+            } else {
+                self.recorder.start(output);
+            }
+        }
+        let folder = Button {
+            name: "Show recordings".into(),
+            hint: "opens their folder",
+            icon: Some(Icon::Folder),
+            ..Default::default()
+        };
+        if folder.show(ui).clicked() {
+            match self.recorder.ready_folder() {
+                Ok(folder) => self.desktop.show_folder(folder),
+                Err(error) => self.fail(format!("Cannot show the recordings: {error}")),
+            }
+        }
+    }
+
+    fn gear(&mut self, ui: &mut egui::Ui) {
+        let gear = Button {
+            name: "Open preferences".into(),
+            hint: "what is decided once, version and licences",
+            icon: Some(Icon::Gear),
+            selected: self.shows_preferences,
+            ..Default::default()
+        };
+        let gear = gear.show(ui);
+        if gear.clicked() {
+            self.shows_preferences = true;
+        }
+        if let State::Available(version) | State::Ready(version) = &self.updater.state {
+            let corner = gear.rect.right_top() + egui::vec2(-5.0, 5.0);
+            ui.painter().circle_filled(corner, 4.0, GREEN);
+            let text = format!("Update to {version}");
+            style::say(ui, gear.rect, "update", &text);
+        }
+    }
+
+    fn show_preferences(&mut self, context: &egui::Context) {
+        let before = self.preferences.clone();
+        self.knows_of_update = matches!(self.updater.state, State::Available(_));
+        let is_busy = self.is_busy();
+        let asked = preferences::show(
+            context,
+            &mut self.preferences,
+            self.recorder.folder(),
+            self.picking_recordings.is_none(),
+            &self.updater,
+            is_busy,
+            &mut self.shows_libraries,
+        );
+        if asked.close {
+            self.shows_preferences = false;
+        }
+        if asked.check {
+            self.updater.check(false);
+        }
+        if asked.install && self.updater.install() {
+            self.quit();
+        }
+        if asked.folder {
+            self.picking_recordings = Some(self.desktop.pick_folder());
+        }
+        if self.preferences != before {
+            self.follow_preferences();
+        }
+    }
+
+    /// Sound card, console, master, sampler, quantise, auto gain, recording and preferences, and
+    /// below them what the user should know.
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        let row = egui::vec2(ui.available_width(), BAR_HEIGHT);
+        let middle = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(row, middle, |ui| {
+            self.device_picker(ui);
+            ui.add_space(4.0);
+            self.status(ui);
+            // Everything else ends at the right edge.
+            ui.add_space(ui.available_width() - SWITCHES_WIDTH);
+            self.master(ui);
+            ui.add_space(12.0);
+            self.switches(ui);
+            self.recording(ui);
+            self.gear(ui);
+        });
+        self.messages(ui);
+    }
+
+    /// Whether sound card and console work.
+    fn status(&self, ui: &mut egui::Ui) {
+        // A short text, that says more under the mouse, and to tests and screen readers.
+        let light = |ui: &mut egui::Ui, colour, short: &str, full: &str| {
+            let font = egui::FontId::proportional(13.0);
+            let text = ui.painter().layout_no_wrap(short.into(), font, DIM);
+            let size = text.size() + egui::vec2(16.0, 0.0);
+            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let centre = rect.left_center() + egui::vec2(5.0, 0.0);
+            ui.painter().circle_filled(centre, 4.0, colour);
+            let corner = rect.min + egui::vec2(16.0, 0.0);
+            ui.painter().galley(corner, text, DIM);
+            style::say(ui, response.rect, short, full);
+            response.on_hover_text(full);
+            ui.add_space(8.0);
+        };
+        let (colour, short, full) = match &self.console_error {
+            _ if self.console.is_some() => (GREEN, "Console", "Console controls: connected."),
+            // The reason is among the messages.
+            Some(_) => (RED, "Console", "The controls of the console do not work."),
+            None => (style::EDGE, "No console", "Console controls: not found."),
+        };
+        light(ui, colour, short, full);
+        if let Some(output) = &self.output {
+            let dropouts = output.dropouts();
+            let full = format!(
+                "{} Hz, {} channels. Running for {:.0} s, {dropouts} dropouts.",
+                output.format.sample_rate,
+                output.format.channels,
+                output.seconds(),
+            );
+            let short = match dropouts {
+                0 => "Sound",
+                1 => "1 dropout",
+                count => &format!("{count} dropouts"),
+            };
+            let colour = if dropouts == 0 { GREEN } else { YELLOW };
+            light(ui, colour, short, &full);
+        }
+    }
+
+    fn switches(&mut self, ui: &mut egui::Ui) {
+        let sampler = Button {
+            name: "Sampler".into(),
+            hint: "opens its panel, or closes it",
+            icon: Some(Icon::Pads),
+            text: "Sampler",
+            selected: self.shows_sampler,
+            ..Default::default()
+        };
+        if sampler.show(ui).clicked() {
+            self.shows_sampler = !self.shows_sampler;
+            self.sampler.forget_places();
+        }
+        let quantise = Button {
+            name: "Quantise".into(),
+            hint: "cues, loops and jumps keep to the beats",
+            icon: Some(Icon::Magnet),
+            selected: self.quantise,
+            ..Default::default()
+        };
+        if quantise.show(ui).clicked() {
+            self.quantise = !self.quantise;
+        }
+        let auto_gain = Button {
+            name: "Auto gain".into(),
+            hint: "brings all tracks to the same loudness. The gain knobs add to it",
+            icon: Some(Icon::Even),
+            selected: self.auto_gain,
+            ..Default::default()
+        };
+        if auto_gain.show(ui).clicked() {
+            self.auto_gain = !self.auto_gain;
+            // Nothing that is being heard changes by itself.
+            for deck in DeckId::ALL {
+                if !self.decks[deck as usize].playing {
+                    self.correct_loudness(deck);
+                }
+            }
+        }
+    }
+
+    /// Errors, warnings and news, only when there are any.
+    fn messages(&self, ui: &mut egui::Ui) {
+        let mut messages = Vec::new();
+        if let Some(error) = &self.error {
+            messages.push((RED, format!("Error: {error}")));
+        }
+        if let Some(error) = self
+            .console_error
+            .as_ref()
+            .filter(|_| self.console.is_none())
+        {
+            messages.push((YELLOW, format!("Console controls: {error}.")));
+        }
+        messages.extend(self.connections.message(self.time));
+        let update = match &self.updater.state {
+            State::Available(version) if !self.knows_of_update => Some(format!(
+                "looped {version} is available. It is installed from the preferences, when you want."
+            )),
+            _ => None,
+        };
+        let news = [
+            self.recorder.message(),
+            self.sampler.message.clone(),
+            update,
+        ];
+        messages.extend(news.into_iter().flatten().map(|text| (INK, text)));
+        for (colour, text) in messages {
+            let text = egui::RichText::new(text).color(colour);
+            ui.add(egui::Label::new(text).truncate());
+        }
+    }
+
+    /// Title, times, whole track and pads of a deck.
+    fn track(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let area = ui.max_rect();
+        let top = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), 3.0));
+        ui.painter().rect_filled(top, 0.0, style::deck_colour(deck));
+        let area = area.shrink2(egui::vec2(12.0, 10.0));
+        let middle = egui::Layout::left_to_right(egui::Align::Center);
+        let row = |top: f32, height: f32| {
+            let corner = egui::pos2(area.left(), area.top() + top);
+            egui::Rect::from_min_size(corner, egui::vec2(area.width(), height))
+        };
+        self.title(ui, row(0.0, 42.0), deck);
+        self.whole_track(&mut child(ui, row(48.0, 34.0), middle), deck);
+
+        let (left, right) = row(88.0, 24.0).split_left_right_at_x(area.right() - 62.0);
+        let mut line = child(ui, left, middle);
+        line.spacing_mut().item_spacing.x = 4.0;
+        if self.decks[deck as usize].asking_for_serato {
+            self.ask_for_serato(&mut line, deck);
+        } else if self.decks[deck as usize].shows_grid {
+            self.grid(&mut line, deck);
+        } else {
+            for event in self.decks[deck as usize].show_modes(&mut line, deck) {
+                self.handle(event);
+            }
+        }
+        let state = &mut self.decks[deck as usize];
+        let grid = Button {
+            name: format!("Grid {deck:?}"),
+            hint: "corrects the beats and the key of the track",
+            icon: Some(Icon::Grid),
+            text: "Grid",
+            selected: state.shows_grid,
+            size: right.size(),
+            padding: style::TIGHT,
+            ..Default::default()
+        };
+        if grid.show(&mut child(ui, right, middle)).clicked() {
+            state.shows_grid = !state.shows_grid;
+        }
+
+        let touched = state.show_pads(
+            &mut child(ui, row(118.0, 34.0), middle),
+            deck,
+            &self.sampler,
+        );
+        for event in touched.events {
+            self.handle(event);
+        }
+        if touched.points_changed {
+            self.save_points(deck);
+        }
+    }
+
+    /// The first line of the heading: what is loaded, times, key and BPM.
+    fn title(&mut self, ui: &mut egui::Ui, area: egui::Rect, deck: DeckId) {
+        const BPM_WIDTH: f32 = 118.0;
+        const KEY_WIDTH: f32 = 54.0;
+        const TIMES_WIDTH: f32 = 96.0;
+        let colour = style::deck_colour(deck);
+        let disc = egui::Rect::from_min_size(area.min, egui::Vec2::splat(area.height()));
+        let dark = style::mixed(style::PANEL, colour, 0.25);
+        ui.painter().rect_filled(disc, 4.0, dark);
+        icons::paint(ui.painter(), Icon::Disc, disc.center(), 26.0, colour);
+
+        let state = &self.decks[deck as usize];
+        let bpm = area.with_min_x(area.right() - BPM_WIDTH);
+        show_bpm(ui, bpm, deck, state);
+        let key = area.with_max_x(bpm.left());
+        let key = key.with_min_x(key.right() - KEY_WIDTH);
+        show_key(ui, key, deck, state);
+        let times = area.with_max_x(key.left());
+        let times = times.with_min_x(times.right() - TIMES_WIDTH);
+        self.times(ui, times, deck);
+
+        let state = &mut self.decks[deck as usize];
+        let written = egui::Rect::from_min_max(
+            egui::pos2(disc.right() + 10.0, area.top()),
+            egui::pos2(times.left() - 8.0, area.bottom()),
+        );
+        let (title, below) = written.split_top_bottom_at_y(area.top() + 23.0);
+        let middle = egui::Layout::left_to_right(egui::Align::Center);
+        let name = state.track.as_ref().map(|track| track.title.as_str());
+        let name = egui::RichText::new(name.unwrap_or("No track loaded")).heading();
+        child(ui, title, middle).add(egui::Label::new(name).truncate());
+
+        let from_right = egui::Layout::right_to_left(egui::Align::Center);
+        let mut ui = child(ui, below, from_right);
+        state.show_serato(&mut ui, deck);
+        ui.with_layout(middle, |ui| {
+            let (colour, text) = if let Some(name) = state.loading_name() {
+                (INK, format!("Loading {name}"))
+            } else if let Some(message) = &state.message {
+                (YELLOW, message.clone())
+            } else {
+                let artist = state.track.as_ref().and_then(|track| track.artist.clone());
+                (DIM, artist.unwrap_or_default())
+            };
+            if !text.is_empty() {
+                let text = egui::RichText::new(text).color(colour);
+                ui.add(egui::Label::new(text).truncate());
+            }
+        });
+    }
+
+    /// What is left of a track, large, and below it what has gone by.
+    fn times(&mut self, ui: &egui::Ui, area: egui::Rect, deck: DeckId) {
+        let state = &self.decks[deck as usize];
+        let (position, duration) = (state.shown_position(), state.duration());
+        let (left, gone) = area.split_top_bottom_at_y(area.top() + 27.0);
+        let remaining = format!("-{}", clock(duration - position));
+        let name = format!("Remaining {deck:?}");
+        if time(ui, left, &name, &remaining, 25.0, self.shows_remaining) {
+            self.shows_remaining = true;
+        }
+        let name = format!("Elapsed {deck:?}");
+        if time(
+            ui,
+            gone,
+            &name,
+            &clock(position),
+            12.0,
+            !self.shows_remaining,
+        ) {
+            self.shows_remaining = false;
+        }
+    }
+
+    fn whole_track(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let state = &mut self.decks[deck as usize];
+        let held = waveform_view::whole_track(
+            ui,
+            &format!("Position {deck:?}"),
+            ui.available_size(),
+            state.track.as_ref().map(|track| &track.waveform),
+            state.marks(state.shown_position()),
+            state.duration(),
+        );
+        // The track jumps when the hand moves, not while it stays still.
+        let previous = std::mem::replace(&mut state.scrub, held);
+        if let Some(target) = held
+            && previous != held
+        {
+            self.seek(deck, target);
+        }
+    }
+
+    fn ask_for_serato(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        ui.label("Replace cues and loops with those of Serato?");
+        ui.add_space(6.0);
+        let replace = ui.button("Replace").clicked();
+        if replace {
+            self.take_points_of_serato(deck);
+        }
+        if ui.button("Keep").clicked() || replace {
+            self.decks[deck as usize].asking_for_serato = false;
+        }
+    }
+
+    /// The corrections of the beat grid and of the key.
+    fn grid(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let state = &self.decks[deck as usize];
+        let grid = beats::State {
+            beats: state.beats,
+            position: state.shown_position(),
+            playing: state.playing,
+        };
+        if let Some(change) = beats::show(ui, deck, &grid) {
+            self.change_beats(deck, change);
+        }
+        if let Some(key) = key::choose(ui, deck, self.decks[deck as usize].key) {
+            self.change_key(deck, key);
+        }
+    }
+
+    /// The tracks around the point being played, one above the other: two, or four if the other
+    /// decks are used.
+    fn waveforms(&mut self, ui: &mut egui::Ui, height: f32) {
+        let is_used = |deck: DeckId| self.decks[deck as usize].track.is_some();
+        let has_four = is_used(DeckId::C) || is_used(DeckId::D);
+        let shown = WAVEFORMS
+            .into_iter()
+            .filter(|deck| has_four || matches!(deck, DeckId::A | DeckId::B));
+        ui.horizontal(|ui| {
+            let count = if has_four { 4.0 } else { 2.0 };
+            let space = ui.spacing().item_spacing.y * (count - 1.0);
+            let height = (height - space) / count;
+            let size = egui::vec2(ui.available_width() - 38.0, height);
+            let waveforms = ui.vertical(|ui| {
+                for deck in shown {
+                    let corner = ui.cursor().min;
+                    let state = &mut self.decks[deck as usize];
+                    let position = state.shown_position();
+                    let moved = waveform_view::scrolling(
+                        ui,
+                        &format!("Waveform {deck:?}"),
+                        size,
+                        state.track.as_ref().map(|track| &track.waveform),
+                        state.marks(position),
+                        state.grid(),
+                        // The time scale is that of what is heard: at a higher tempo more of
+                        // the track goes by. Push and slow down do not change it.
+                        self.zoom.seconds() * state.tempo.speed(),
+                        state.track.is_some() && !state.playing,
+                    );
+                    if let Some(moved) = moved {
+                        self.move_track(deck, moved);
+                    }
+                    let below = ((height - 22.0) / 2.0).clamp(3.0, 6.0);
+                    let corner = corner + egui::vec2(6.0, below);
+                    let letter = egui::Rect::from_min_size(corner, egui::Vec2::splat(22.0));
+                    style::badge(ui.painter(), letter, deck);
+                }
+            });
+            if waveforms.response.contains_pointer() {
+                self.zoom.follow_wheel(ui);
+            }
+            ui.vertical(|ui| {
+                let button = |name: &str, hint, text, enabled| Button {
+                    name: name.into(),
+                    hint,
+                    text,
+                    enabled,
+                    size: egui::vec2(26.0, 26.0),
+                    padding: style::TIGHT,
+                    ..Default::default()
+                };
+                let hint = "less of the track, larger";
+                let zoom_in = button("Zoom in", hint, "+", self.zoom.can_zoom_in());
+                if zoom_in.show(ui).clicked() {
+                    self.zoom.zoom_in();
+                }
+                let hint = "more of the track, smaller";
+                let zoom_out = button("Zoom out", hint, "−", self.zoom.can_zoom_out());
+                if zoom_out.show(ui).clicked() {
+                    self.zoom.zoom_out();
+                }
+                ui.small(format!("{} s", self.zoom.seconds()));
+            });
+        });
+    }
+
+    /// The two decks of a side, to choose one, and what to load on it.
+    fn show_choice(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let size = egui::vec2((TRANSPORT_WIDTH - 12.0) / 3.0, 28.0);
+        let mut chosen = None;
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for choice in [deck.min(deck.sibling()), deck.max(deck.sibling())] {
+            let button = Button {
+                name: format!("Choose deck {choice:?}"),
+                hint: "the other one goes on as it is",
+                text: &format!("{choice:?}"),
+                selected: choice == deck,
+                size,
+                ..Default::default()
+            };
+            if button.show(ui).clicked() {
+                chosen = Some(choice);
+            }
+        }
+        let load = Button {
+            name: format!("Load {deck:?}"),
+            hint: "puts here the track selected in the library",
+            icon: Some(Icon::Load),
+            enabled: self.library.selected().is_some_and(|entry| entry.exists),
+            size,
+            ..Default::default()
+        };
+        if load.show(ui).clicked() {
+            self.load_selected(deck);
+        }
+        if let Some(deck) = chosen {
+            self.choose(deck);
+        }
+    }
+
+    fn deck(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let area = ui.max_rect();
+        let is_left = deck.side() == 0;
+        // The tempo is always on the side of the mixer.
+        let (transport, tempo) = if is_left {
+            (area.left(), area.right() - tempo::WIDTH)
+        } else {
+            (area.right() - TRANSPORT_WIDTH, area.left())
+        };
+        let part = |left: f32, width: f32, top: f32, height: f32| {
+            let corner = egui::pos2(left, area.top() + top);
+            egui::Rect::from_min_size(corner, egui::vec2(width, height))
+        };
+        let middle = egui::Layout::left_to_right(egui::Align::Center);
+        let centred = egui::Layout::top_down(egui::Align::Center);
+
+        // Its name, and the level of the hidden deck of this side.
+        let name = egui::RichText::new(format!("Deck {deck:?}"));
+        let name = name.font(style::bold(13.0));
+        let title = part(area.left(), area.width(), 0.0, 18.0);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        let ui = &mut ui;
+        let mut line = child(ui, title, middle);
+        line.colored_label(style::deck_colour(deck), name);
+        let meter = &self.deck_meters[deck.sibling() as usize];
+        let size = egui::vec2(108.0, 6.0);
+        let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(size, title);
+        meter.show(&mut child(ui, place, middle), size, Way::Right, false);
+
+        let column = |top, height| part(transport, TRANSPORT_WIDTH, top, height);
+        self.show_choice(&mut child(ui, column(26.0, 28.0), middle), deck);
+        self.play_and_cue(&mut child(ui, column(64.0, 152.0), centred), deck);
+        self.sync_and_key_lock(&mut child(ui, column(226.0, 28.0), middle), deck);
+        let mut bend = child(ui, column(260.0, 26.0), middle);
+        bend.spacing_mut().item_spacing.x = 6.0;
+        let tempo_column = child(ui, part(tempo, tempo::WIDTH, 26.0, 260.0), centred);
+        let range = child(ui, part(area.left(), area.width(), 294.0, 24.0), middle);
+        let state = &mut self.decks[deck as usize].tempo;
+        let size = egui::vec2((TRANSPORT_WIDTH - 6.0) / 2.0, 26.0);
+        state.show_bend(&mut bend, deck, size);
+        for (mut ui, show) in [
+            (
+                tempo_column,
+                tempo::Tempo::show_fader as fn(&mut _, &mut _, _),
+            ),
+            (range, tempo::Tempo::show_range),
+        ] {
+            show(state, &mut ui, deck);
+        }
+        self.update_speed(deck);
+    }
+
+    fn sync_and_key_lock(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let sync = Button {
+            name: format!("Sync {deck:?}"),
+            hint: "takes the tempo and the beats of the other deck",
+            icon: Some(Icon::Sync),
+            text: "SYNC",
+            enabled: self.can_sync(deck),
+            size: egui::vec2(TRANSPORT_WIDTH - 40.0, 28.0),
+            ..Default::default()
+        };
+        if sync.show(ui).clicked() {
+            self.sync(deck);
+        }
+        let key = Button {
+            name: format!("Key lock {deck:?}"),
+            hint: "the tempo changes, the pitch does not",
+            icon: Some(Icon::Lock),
+            selected: self.decks[deck as usize].key_lock,
+            size: egui::vec2(34.0, 28.0),
+            ..Default::default()
+        };
+        if key.show(ui).clicked() {
+            self.handle(Event::KeyLock(deck));
+        }
+    }
+
+    fn play_and_cue(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let colour = style::deck_colour(deck);
+        let playing = self.decks[deck as usize].playing;
+        let (action, icon) = match playing {
+            true => ("Pause", Icon::Pause),
+            false => ("Play", Icon::Play),
+        };
+        let can_play = self.can_play(deck);
+        let play = Button {
+            name: format!("{action} {deck:?}"),
+            hint: "or the same button of the console",
+            icon: Some(icon),
+            selected: playing,
+            enabled: can_play,
+            size: egui::Vec2::splat(86.0),
+            ..Default::default()
+        };
+        if play.show_round(ui, colour).clicked() {
+            self.handle(Event::Play(deck));
+        }
+        ui.add_space(4.0);
+        let is_there = self.decks[deck as usize].is_at_cue_point();
+        let cue = Button {
+            name: format!("Cue point {deck:?}"),
+            hint: "goes back there, or plays from there while held",
+            icon: Some(Icon::CuePoint),
+            selected: is_there,
+            enabled: can_play,
+            size: egui::Vec2::splat(56.0),
+            hold: true,
+            ..Default::default()
+        };
+        let ring = if is_there { colour } else { DIM };
+        let held = cue.show_round(ui, ring).is_pointer_button_down_on();
+        if held != self.decks[deck as usize].cue_button {
+            self.decks[deck as usize].cue_button = held;
+            self.cue(deck, held);
+        }
+    }
+
+    fn set_playing(&mut self, deck: DeckId, playing: bool) {
+        self.decks[deck as usize].playing = playing;
+        if playing {
+            self.starts += 1;
+            self.decks[deck as usize].started = self.starts;
+        }
+        if playing && self.decks[deck as usize].is_at_end() {
+            self.seek(deck, 0.0);
+        }
+        self.send(Command::SetPlaying(deck, playing));
+    }
+
+    /// The same on both sides, with the effects in the middle, as on the console.
+    fn mixer(&mut self, ui: &mut egui::Ui) {
+        let area = ui.max_rect();
+        let [left, right] = self.chosen;
+        let sides = 2.0 * (CHANNEL_WIDTH + VOLUME_WIDTH);
+        let gap = (area.width() - sides - effects::WIDTH) / 4.0;
+        let column = |left: f32, width: f32| {
+            egui::Rect::from_x_y_ranges(left..=left + width, area.y_range())
+        };
+        let centred = egui::Layout::top_down(egui::Align::Center);
+        let volumes = area.left() + CHANNEL_WIDTH + gap;
+        let effects = volumes + VOLUME_WIDTH + gap;
+        let right_volumes = effects + effects::WIDTH + gap;
+        for (deck, knobs, volume) in [
+            (left, area.left(), volumes),
+            (right, area.right() - CHANNEL_WIDTH, right_volumes),
+        ] {
+            let mut ui = child(ui, column(knobs, CHANNEL_WIDTH), centred);
+            ui.spacing_mut().item_spacing.y = (area.height() - 5.0 * knob::HEIGHT) / 4.0;
+            self.channel(&mut ui, deck);
+            self.volume(
+                ui.new_child(egui::UiBuilder::new().max_rect(column(volume, VOLUME_WIDTH))),
+                deck,
+            );
+        }
+        let layout = egui::Layout::top_down(egui::Align::Min);
+        self.show_effects(&mut child(ui, column(effects, effects::WIDTH), layout));
+        let below = column(effects, effects::WIDTH);
+        let below = below.with_min_y(area.bottom() - 90.0);
+        self.crossfader_and_headphones(&mut child(ui, below, layout));
+    }
+
+    fn show_effects(&mut self, ui: &mut egui::Ui) {
+        let decks = self.chosen;
+        let decks = decks.map(|deck| (deck, self.decks[deck as usize].in_effects));
+        let touched = self.effects.show(ui, decks);
+        self.send_all(touched.commands);
+        if let Some(deck) = touched.deck {
+            self.send_into_effects(deck, !self.decks[deck as usize].in_effects);
+        }
+    }
+
+    fn has_headphones(&self) -> bool {
+        let format = self.output.as_ref().map(|output| output.format);
+        format.is_some_and(|format| format.has_headphones())
+    }
+
+    fn channel(&mut self, ui: &mut egui::Ui, deck: DeckId) {
+        let channel = &mut self.decks[deck as usize].channel;
+        let commands = own(ui, deck, |ui| channel.show_knobs(ui, deck));
+        self.send_all(commands);
+    }
+
+    /// The crossfader, and below it the two knobs of the headphones, between their buttons.
+    fn crossfader_and_headphones(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().item_spacing = egui::vec2(0.0, 4.0);
+        let area = ui.max_rect();
+        let crossfader = Fader {
+            name: "Crossfader",
+            travel: CROSSFADER_LENGTH,
+            thickness: 34.0,
+            vertical: false,
+            colours: Colours::Sides(self.chosen.map(style::deck_colour)),
+            step: None,
+        };
+        let length = CROSSFADER_LENGTH + 2.0 * fader::MARGIN;
+        let moved = ui.horizontal(|ui| {
+            ui.add_space((area.width() - length) / 2.0);
+            crossfader.show(ui, &mut self.crossfader, -1.0..=1.0)
+        });
+        if moved.inner.changed() {
+            self.send(Command::SetCrossfader(self.crossfader));
+        }
+
+        let has_headphones = self.has_headphones();
+        let text = if has_headphones {
+            "Headphones"
+        } else {
+            "Headphones need a sound card with 4 channels."
+        };
+        style::caption(ui, area.width(), text);
+        let knob = |name: &str, label: &'static str, place| Knob {
+            name: name.into(),
+            label,
+            range: 0.0..=1.0,
+            place,
+        };
+        let percent = |value: f32| format!("{:.0}%", value * 100.0);
+        ui.add_enabled_ui(has_headphones, |ui| {
+            ui.horizontal(|ui| {
+                let gap = (area.width() - 2.0 * knob::SMALL_WIDTH) / 3.0;
+                ui.add_space(gap);
+                if knob("Cue/Mix", "Cue/Mix", 0.0).show_small(ui, &mut self.cue_mix, percent) {
+                    self.send(Command::SetCueMix(self.cue_mix));
+                }
+                ui.add_space(gap);
+                let phones = knob("Headphones", "Phones", 0.5);
+                if phones.show_small(ui, &mut self.headphones, percent) {
+                    self.send(Command::SetHeadphones(self.headphones));
+                }
+            });
+        });
+    }
+
+    /// Volume and level of a deck, with the button of its headphones below them.
+    fn volume(&mut self, mut ui: egui::Ui, deck: DeckId) {
+        const CUE_HEIGHT: f32 = 32.0;
+        let area = ui.max_rect();
+        let has_headphones = self.has_headphones();
+        let travel = area.height() - CUE_HEIGHT - 8.0 - 2.0 * fader::MARGIN;
+        let name = format!("Volume {deck:?}");
+        let fader = Fader {
+            name: &name,
+            travel,
+            thickness: fader::THICKNESS,
+            vertical: true,
+            colours: Colours::Filled(style::deck_colour(deck)),
+            step: None,
+        };
+        // The level is on the side of the effects.
+        let is_left = deck.side() == 0;
+        let gap = area.width() - fader::THICKNESS - METER_WIDTH - 24.0;
+        let left = area.left() + 12.0;
+        let (fader_left, meter_left) = if is_left {
+            (left, left + fader::THICKNESS + gap)
+        } else {
+            (left + METER_WIDTH + gap, left)
+        };
+        let place = |left: f32, width: f32, top: f32, height: f32| {
+            let corner = egui::pos2(left, area.top() + top);
+            egui::Rect::from_min_size(corner, egui::vec2(width, height))
+        };
+        let layout = egui::Layout::top_down(egui::Align::Center);
+        let meter = &self.deck_meters[deck as usize];
+        let size = egui::vec2(METER_WIDTH, travel);
+        let meter_ui = place(meter_left, METER_WIDTH, fader::MARGIN, travel);
+        meter.show(&mut child(&mut ui, meter_ui, layout), size, Way::Up, false);
+
+        let length = travel + 2.0 * fader::MARGIN;
+        let mut fader_ui = child(
+            &mut ui,
+            place(fader_left, fader::THICKNESS, 0.0, length),
+            layout,
+        );
+        let state = &mut self.decks[deck as usize];
+        let (volume, pickup) = (&mut state.volume, &state.volume_pickup);
+        let moved = own(&mut fader_ui, deck, |ui| {
+            pickup.show(ui, |ui| fader.show(ui, volume, 0.0..=1.0).changed())
+        });
+        let volume = *volume;
+        if moved {
+            self.send(Command::SetVolume(deck, volume));
+        }
+        let size = egui::vec2(area.width(), CUE_HEIGHT);
+        let cue = egui::Rect::from_min_max(area.max - size, area.max);
+        let channel = &mut self.decks[deck as usize].channel;
+        let command = own(&mut child(&mut ui, cue, layout), deck, |ui| {
+            channel.show_cue(ui, deck, has_headphones, size)
+        });
+        self.send_all(command);
+    }
+
+    fn master(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("Master").weak());
+        let master = Fader {
+            name: "Master",
+            travel: MASTER_LENGTH,
+            thickness: 28.0,
+            vertical: false,
+            colours: Colours::Filled(INK),
+            step: None,
+        };
+        if master.show(ui, &mut self.master, 0.0..=1.0).changed() {
+            self.send(Command::SetMaster(self.master));
+        }
+        let is_limiting = self.limiting > 0.0;
+        let size = egui::vec2(100.0, 10.0);
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(size.x, BAR_HEIGHT), egui::Sense::hover());
+        let place = egui::Rect::from_center_size(rect.center(), size);
+        let layout = egui::Layout::top_down(egui::Align::Max);
+        self.master_meter
+            .show(&mut child(ui, place, layout), size, Way::Right, is_limiting);
+        if is_limiting {
+            let below = rect.with_min_y(place.bottom());
+            let text = egui::RichText::new("limiting").small().color(RED);
+            child(ui, below, layout).label(text);
+        }
+    }
+}
+
+/// A part of the window with its place.
+fn child(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout) -> egui::Ui {
+    ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
+}
+
+/// Keeps what is drawn inside apart from the same thing for another deck: a hand that holds it
+/// does not pass to the other one with a change of deck. It also takes the colour of the deck.
+fn own<R>(ui: &mut egui::Ui, deck: DeckId, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let shown = ui.push_id(deck as usize, |ui| {
+        style::colour_as(ui, deck);
+        add(ui)
+    });
+    shown.inner
+}
+
+/// The code of the key as it is heard, large, and below it its name.
+fn show_key(ui: &egui::Ui, area: egui::Rect, deck: DeckId, state: &Deck) {
+    let painter = ui.painter();
+    let end = area.right_top() + egui::vec2(0.0, 27.0);
+    if let Some(key) = state.heard_key() {
+        let colour = style::deck_colour(deck);
+        style::figures(painter, end, &key.code(), 25.0, colour);
+        let font = egui::FontId::proportional(11.0);
+        let below = egui::Align2::RIGHT_BOTTOM;
+        painter.text(area.right_bottom(), below, key.name(), font, DIM);
+        style::say(ui, area, "key", &format!("{} {}", key.code(), key.name()));
+    } else if state.key.is_some() {
+        style::figures(painter, end, "–", 25.0, DIM);
+        style::say(ui, area, "key", "No clear key");
+    }
+}
+
+/// The BPM as they are heard, large, and below them those of the track.
+fn show_bpm(ui: &egui::Ui, area: egui::Rect, deck: DeckId, state: &Deck) {
+    let painter = ui.painter();
+    let below = |text: &str| {
+        let font = egui::FontId::proportional(11.0);
+        let end = egui::Align2::RIGHT_BOTTOM;
+        painter.text(area.right_bottom(), end, text, font, DIM)
+    };
+    let end = area.right_top() + egui::vec2(0.0, 27.0);
+    if let Some((bpm, grid)) = state.bpm().zip(state.grid()) {
+        let colour = style::deck_colour(deck);
+        let left = style::figures(painter, end, &format!("{bpm:.1}"), 25.0, colour);
+        let large = egui::Rect::from_min_max(egui::pos2(left, area.top()), end);
+        style::say(ui, large, "bpm", &format!("{bpm:.1} BPM"));
+        let own = format!("({:.2})", grid.bpm);
+        let place = below(&format!("{own}  BPM"));
+        style::say(ui, place, "own bpm", &own);
+    } else if let Some(bpm) = state.rough_bpm() {
+        // Not in the colour of the deck: it says how fast the track is, not where the beats are.
+        let bpm = format!("~{bpm:.0}");
+        let left = style::figures(painter, end, &bpm, 25.0, INK);
+        let large = egui::Rect::from_min_max(egui::pos2(left, area.top()), end);
+        style::say(ui, large, "bpm", &format!("{bpm} BPM"));
+        let text = "Not steady, no grid";
+        style::say(ui, below(text), "own bpm", text);
+    } else if state.track.is_some() {
+        style::figures(painter, end, "–", 25.0, DIM);
+        let text = match state.beats {
+            Some(_) => "No regular beat found",
+            None => "Looking for the beat...",
+        };
+        style::say(ui, below(text), "bpm", text);
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.save_lists();
+        self.save_settings();
+    }
+}
+
+impl eframe::App for App {
+    /// eframe has just written where the window is, but a minimised one is nowhere.
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        let is_minimised = self.context.input(|input| input.viewport().minimized);
+        if is_minimised != Some(true) {
+            self.window = storage.get_string(WINDOW_KEY);
+        } else if let Some(window) = &self.window {
+            storage.set_string(WINDOW_KEY, window.clone());
+        }
+    }
+
+    fn auto_save_interval(&self) -> Duration {
+        Duration::from_secs(5)
+    }
+
+    /// Everything else is saved by looped.
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
+    /// Runs before every redraw, and also while the window is minimised: the console must
+    /// go on working.
+    fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        // The time of the window stands still while it is hidden.
+        let time = context.input(|input| input.time);
+        let (last_time, last_instant) =
+            std::mem::replace(&mut self.last_update, (time, Instant::now()));
+        let is_hidden = time == last_time;
+        let elapsed = if is_hidden {
+            last_instant.elapsed().as_secs_f64()
+        } else {
+            time - last_time
+        };
+
+        self.time += elapsed;
+        self.update_connections(elapsed);
+        self.update_decks(elapsed);
+        self.update_levels(elapsed as f32);
+        self.update_night(elapsed);
+        self.update_console(elapsed);
+        self.update_version();
+        for deck in DeckId::ALL {
+            self.update_speed(deck);
+        }
+        self.saved.1 += elapsed;
+        if self.saved.1 >= SAVE_EVERY {
+            self.library.check_night(self.desktop.now().seconds);
+            self.save_settings();
+        }
+
+        // Waveforms scroll at every refresh of the screen. Without them, smooth while
+        // something moves, otherwise often enough to keep the status current.
+        let is_playing = self.decks.iter().any(|deck| deck.playing);
+        if is_playing && !is_hidden {
+            context.request_repaint();
+            return;
+        }
+        let mut meters = self.deck_meters.iter().chain([&self.master_meter]);
+        let is_loading = self.sampler.is_loading()
+            || self
+                .decks
+                .iter()
+                .any(|deck| deck.is_loading() || deck.is_searching())
+            || self.library.is_reading();
+        let busy =
+            is_playing || is_loading || self.sampler.is_playing() || meters.any(Meter::is_active);
+        let refresh = if busy { 16 } else { 100 };
+        context.request_repaint_after(Duration::from_millis(refresh));
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.accept_dropped_files(ui);
+        let frame = |across: i8, down: i8| {
+            let margin = egui::Margin::symmetric(across, down);
+            egui::Frame::new().fill(style::PANEL).inner_margin(margin)
+        };
+        egui::Panel::top("device")
+            .frame(frame(8, 3))
+            .show(ui, |ui| self.bar(ui));
+        let sampler_height = if self.shows_sampler {
+            sampler::HEIGHT
+        } else {
+            0.0
+        };
+        let others = HEADING_HEIGHT + sampler_height + DECKS_HEIGHT + MIN_LIBRARY_HEIGHT;
+        let room = ui.available_height() - others;
+        egui::Panel::top("waveforms")
+            .frame(frame(4, 4))
+            .show(ui, |ui| {
+                let height = (room - 8.0).clamp(MIN_WAVEFORMS_HEIGHT, WAVEFORMS_HEIGHT);
+                self.waveforms(ui, height);
+            });
+        egui::Panel::top("tracks")
+            .frame(frame(0, 0))
+            .exact_size(HEADING_HEIGHT)
+            .show(ui, |ui| {
+                let area = ui.max_rect();
+                let (left, right) = area.split_left_right_at_fraction(0.5);
+                let line = ui.visuals().widgets.noninteractive.bg_stroke;
+                ui.painter().vline(right.left(), area.y_range(), line);
+                for (rect, deck) in [left, right].into_iter().zip(self.chosen) {
+                    let mut half = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                    own(&mut half, deck, |ui| self.track(ui, deck));
+                }
+            });
+        if self.shows_sampler {
+            egui::Panel::top("sampler")
+                .frame(frame(12, 8))
+                .exact_size(sampler::HEIGHT)
+                .show(ui, |ui| {
+                    let (can_play, has_headphones) = (self.output.is_some(), self.has_headphones());
+                    let touched = self.sampler.show(ui, can_play, has_headphones);
+                    self.sampler_touched(touched);
+                });
+        }
+        let library_height = ui.available_height() - DECKS_HEIGHT;
+        let library = egui::Panel::bottom("library")
+            .frame(frame(8, 8))
+            .exact_size(library_height)
+            .show(ui, |ui| {
+                let analysis = self.analysis.as_ref();
+                let progress = analysis.map(|batch| (batch.done, batch.total));
+                let loaded = self.decks.each_ref().map(|deck| {
+                    let track = deck.track.as_ref();
+                    track.map(|track| track.path.as_path())
+                });
+                let can_add = self.picking.is_none();
+                let playing = self.going_on();
+                match self.library.show(ui, can_add, progress, loaded, playing) {
+                    Some(Request::AddFolder) => self.picking = Some(self.desktop.pick_folder()),
+                    Some(Request::Analyse) => {
+                        let files = self.library.to_analyse();
+                        self.library.analysis_ended =
+                            files.is_empty().then(|| "Nothing left to analyse".into());
+                        if !files.is_empty() {
+                            self.analysis = Some(Batch::start(files));
+                        }
+                    }
+                    Some(Request::StopAnalysing) => self.analysis = None,
+                    Some(Request::NewNight) => self.new_night(),
+                    None => {}
+                }
+            });
+        self.accept_dragged_track(ui, library.response.rect);
+        let [left, right] = self.chosen;
+        egui::Panel::left("left deck")
+            .frame(frame(12, 10))
+            .exact_size(DECK_WIDTH)
+            .show(ui, |ui| own(ui, left, |ui| self.deck(ui, left)));
+        egui::Panel::right("right deck")
+            .frame(frame(12, 10))
+            .exact_size(DECK_WIDTH)
+            .show(ui, |ui| own(ui, right, |ui| self.deck(ui, right)));
+        egui::CentralPanel::default()
+            .frame(frame(14, 10))
+            .show(ui, |ui| self.mixer(ui));
+        if self.shows_preferences {
+            self.show_preferences(ui.ctx());
+        }
+    }
+}
+
+/// One of the two times of a deck. Returns whether it was chosen for the console.
+fn time(ui: &egui::Ui, area: egui::Rect, name: &str, text: &str, size: f32, chosen: bool) -> bool {
+    let response = ui.interact(area, ui.scope_id().with(name), egui::Sense::click());
+    let label = format!("{name} {text}");
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, chosen, &label)
+    });
+    let colour = match size > 20.0 || response.hovered() {
+        true => INK,
+        false => DIM,
+    };
+    let left = style::figures(ui.painter(), area.right_bottom(), text, size, colour);
+    if chosen {
+        // The one on the console.
+        let centre = egui::pos2(left - 7.0, area.bottom() - size * 0.6);
+        ui.painter().circle_filled(centre, 2.5, GREEN);
+    }
+    response
+        .on_hover_text("Click to show this time on the console")
+        .clicked()
+}
+
+/// Minutes and seconds.
+fn clock(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_shows_minutes_and_seconds() {
+        assert_eq!(clock(0.9), "0:00");
+        assert_eq!(clock(61.0), "1:01");
+        assert_eq!(clock(754.5), "12:34");
+        assert_eq!(clock(-0.1), "0:00");
+    }
+}

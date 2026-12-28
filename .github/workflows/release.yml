@@ -1,0 +1,80 @@
+# A tag such as v0.2.0 prepares a draft release with the installer. See docs/technical/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  installer:
+    needs: checks
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      # Nothing else to install on the computer of the user.
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Version and notes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ($env:TAG -ne "v$version") { throw "The tag is $env:TAG, but Cargo.toml says $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          $changes = Get-Content -Raw CHANGELOG.md
+          $title = [regex]::Escape("## $version")
+          $notes = [regex]::Match($changes, "(?ms)^$title\b(?!-)[^\n]*\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
+          if (-not $notes) { throw "CHANGELOG.md says nothing about $version" }
+          Set-Content notes.md $notes
+
+      - name: Program
+        run: cargo build --release --locked -p looped
+
+      - name: Licences
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # Built like any other tool: not with the flags of the program.
+          $env:RUSTFLAGS = ''
+          cargo install --locked --version 0.9.3 --features cli --target-dir target/tools cargo-about
+          New-Item -ItemType Directory package | Out-Null
+          cargo about generate --locked --fail -m crates/looped/Cargo.toml -c about.toml about.hbs -o package/THIRD-PARTY-LICENSES.txt
+          Copy-Item LICENSE package/LICENSE.txt
+          Copy-Item crates/looped/fonts/Inter-LICENSE.txt package
+          Copy-Item target/release/looped.exe package
+
+      - name: Installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          # The same version as the library in Cargo.lock.
+          $velopack = [regex]::Match((Get-Content -Raw Cargo.lock), 'name = "velopack"\r?\nversion = "([^"]+)"').Groups[1].Value
+          dotnet tool install --global vpk --version $velopack
+          vpk pack --packId LoopedDJ --packVersion $env:VERSION --packDir package --mainExe looped.exe `
+            --packTitle looped --packAuthors "looped contributors" --icon crates/looped/icon/looped.ico `
+            --runtime win-x64 --releaseNotes notes.md --delta None --noPortable --outputDir releases
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $files = Get-ChildItem releases -File | ForEach-Object FullName
+          $trial = if ($env:VERSION.Contains('-')) { @('--prerelease') } else { @() }
+          gh release create $env:TAG $files --draft --verify-tag --title "looped $env:VERSION" --notes-file notes.md @trial

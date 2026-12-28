@@ -1,0 +1,14 @@
+looped is free software, under the GNU General Public License, version 3 or later: see LICENSE.txt.
+It is made with the libraries below, each under its own licence. The source code of every library is at the address beside its name. SQLite, also included, is in the public domain.
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}: {{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{{crate.name}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

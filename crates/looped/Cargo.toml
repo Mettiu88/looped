@@ -1,0 +1,40 @@
+[package]
+name = "looped"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+looped-engine.workspace = true
+anyhow.workspace = true
+assert_no_alloc.workspace = true
+cpal.workspace = true
+eframe.workspace = true
+midir.workspace = true
+rfd.workspace = true
+ron.workspace = true
+rtrb.workspace = true
+rusqlite.workspace = true
+rustfft.workspace = true
+serde.workspace = true
+symphonia.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-normalization.workspace = true
+velopack.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+
+[lints]
+workspace = true

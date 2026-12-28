@@ -1,0 +1,17 @@
+# Changelog
+
+What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
+
+## Unreleased
+
+The first version.
+
+- Four decks for MP3, WAV, AIFF, FLAC and M4A files, with coloured waveforms.
+- Mixer with gain, equaliser, filter, crossfader and limiter, and headphones on sound cards with four outputs.
+- BPM and beat grid, SYNC, key lock, musical key, automatic gain.
+- Hot cues, loops, rolls and beat jump.
+- Six effects, a sampler with sixteen sounds, recording of the mix.
+- Library with folders, playlists, queue and history.
+- Reads tracks, crates, cues and loops of Serato DJ, without changing them.
+- Controls, lights and screens of the Numark Mixtrack Platinum FX, scratching included.
+- Installer for Windows, with updates when the user asks.

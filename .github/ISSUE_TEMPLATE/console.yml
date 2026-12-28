@@ -1,0 +1,21 @@
+name: Support for another console
+description: You have a DJ console that looped does not know
+labels: [console]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Its messages
+      description: A link to its MIDI documentation, or to a mapping of another program. Without either, say so.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I can try development versions on it

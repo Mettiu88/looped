@@ -1,0 +1,87 @@
+# Library
+
+`crates/looped/src/library/` finds the user's music and shows it. What the user sees is described in the feature sheets of the [library](../features/library.md) and of the [library for the night](../features/library-for-the-night.md).
+
+| File | Contents |
+|---|---|
+| `mod.rs` | `Library`: sources, search, order, Matches, selection, browse knob |
+| `lists.rs` | The lists of looped: queue, playlists, nights |
+| `serato.rs` | Reads the database of Serato |
+| `folder.rs` | Looks for music in a folder |
+| `view.rs` | Draws everything |
+
+## Sources
+
+A source is a name, a list of tracks and a `Kind`. They are always in this order: the queue, the playlists, the Serato library with its crates, the folders, the history of this night, the past nights. At the start the first one that is not ours is open, unless [another was](settings.md). Crates share the tracks of the library instead of copying them.
+
+Everything is read on other threads, which send what they find through a channel. `Library::update` collects it before every redraw, so the window never waits for a disk. Dropping the receiver, for example with "Refresh library", ends the thread.
+
+## The database of looped
+
+One SQLite file, `%LOCALAPPDATA%\looped\looped.sqlite`, holds what looped has to remember: [beats](beats.md#database), [key](key-and-loudness.md#database), [cues and loops](cues-and-loops.md#remembering), [samples](sampler.md), [settings](settings.md#settings) and the lists below.
+
+- **Why not in the music files:** the data would follow a file that is moved, but a mistake of ours could damage the music.
+- **Tracks are recognised by their path.** A file that is moved or renamed loses its data. Recognising the contents would mean reading every file from beginning to end.
+- **Changes to the tables keep the data** of who already uses looped: `user_version` is there for this. A database made by a newer version is refused.
+
+## Lists of our own
+
+They are in the database. `playlist` and `playlist_track` hold the playlists, and the queue is the one with number 0. `night` and `played` hold what was played. A list keeps title, artist and the rest of each track, so that it can be shown even when Serato or the folder are no longer there. BPM and key found by looped are not copied: they are looked for by path, as for any other track.
+
+`Library` does not know the database. Each action adds a `Change` to a list, which `App::save_lists` empties and writes at every update. A playlist is written again as a whole, a track played is one row more.
+
+**Played.** `App::update_night` adds up, for each deck, the time in which the audience hears it: it plays by itself and not because Cue is held, there is a sound card, the master is not closed, and volume and crossfader together let through at least a tenth of the level. The crossfader follows the same curve as the engine, `crossfader_gains`. After the time in the [preferences](settings.md#preferences), 30 seconds if untouched, the track goes to the history and leaves the queue. The count starts again when a track is loaded. `Deck::is_counted` says that it has already gone there, so that changing the time does not count it twice.
+
+**Nights.** A night ends when the last track of its history is older than the preferences say, 6 hours if untouched. This is checked at the start, at every track that counts, and while the window is drawn. New night ends it at once, and writes it in the column `ended`, or it would go on at the next start. Time comes from `Desktop::now`, which the tests replace.
+
+**Order.** The column chosen for the lists of ours is separate from the one of the other sources, and is forgotten when another source is opened. Tracks can be moved only when there is none, and no search or Matches.
+
+## Matches
+
+`Library::matches` leaves in the list the tracks that [agree in key](key-and-loudness.md#which-tracks-agree) and whose BPM, or its half or double, is within the tolerance in the preferences, 6% if untouched. It compares with the BPM and the key that are heard now, those that the deck shows, and not with the ones of the file.
+
+`App::going_on` gives the deck, the same that decides the marks of the keys. `Library::follow` takes another deck at once, but a new tempo only after it has been still for a second: otherwise the list would change at every step of the fader.
+
+## Serato
+
+`master.sqlite` is copied to looped's folder, together with `master.sqlite-wal`, which holds the changes that Serato has not yet moved into it. Only the copy is opened, then it is deleted. One reading at a time: with a quick second "Refresh library", two would use the same copy. So Serato can be running, and nothing of ours can damage its library. The tables we use are described in [files of Serato](serato-files.md#library).
+
+Whether a file is there is checked on the disk: the mark of Serato is often wrong. Videos are left out.
+
+## Folders
+
+Files are listed first, one folder at a time, with their names as titles. Then the tags are read one file after the other. Links are not followed, because they could go round in circles.
+
+The added folders are written in `%LOCALAPPDATA%\looped\folders.txt`, one per line. They are read again at every start.
+
+## Search and order
+
+For each track a simplified text is prepared once, without capitals and accents, with everything that can be searched. A search is then a simple look for each word. The list of the tracks to show is made again only when something changes, and only the rows in sight are drawn.
+
+The BPM is the one of looped, if it has analysed the track, otherwise that of Serato, otherwise the [rough one](beats.md#analysis) of looped, with a ~ before it. "Analyse" passes to a [`Batch`](beats.md#many-tracks) the tracks of the source that looped has not analysed yet, or whose key it has not looked for.
+
+The key too is that of looped, or that of Serato for tracks not analysed. But if looped has found no clear key, there is a dash and not the key of Serato. The order is that of the codes, by number and then A before B. Which rows are marked is explained in [Key and loudness](key-and-loudness.md#which-tracks-agree).
+
+## Loaded tracks
+
+`App` tells `Library::show` which file is on each deck, and the rows show the letters of the decks where their file is, also the hidden ones. They are compared by path, so a copy of the same song is not marked.
+
+## Browse knob
+
+The list keeps the selected track in the middle, except near its two ends, where the list stands still and the selection moves. The distance is limited by us: egui would go past the end for one redraw, and the list would bounce.
+
+Turns less than 0.04 s apart count as a fast turn: the longer it goes on, the more tracks each step skips, up to 16. A slow turn always moves by one.
+
+Pressed, it goes from the sources to the tracks and back. Pressed with Shift, it puts the selected track in the queue or takes it out; without a selection nothing happens. If the queue itself is open, the next track is selected, so several can be taken out in a row.
+
+The list of the sources shows only whole rows, as many as there is room for, or in the smallest window the last one would be cut.
+
+## Speed
+
+Measured with a library of about 5,000 tracks, in a development build on a recent desktop PC:
+
+| What | Time |
+|---|---|
+| Copying and reading Serato's library, and looking for every file | 0.4 s, in the background |
+| Searching, and redrawing three times | 6 ms |
+| Changing the order, and redrawing three times | 6 ms |

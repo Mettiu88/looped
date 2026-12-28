@@ -1,0 +1,29 @@
+name: Something does not work
+description: A bug in looped
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the end of the preferences, behind the gear.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Windows, sound card and console
+      placeholder: Windows 11, Mixtrack Platinum FX
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "%LOCALAPPDATA%\\looped\\looped.log, or looped.old.log if you have opened looped again since. It contains names of your files and devices: read it first."
+      render: text

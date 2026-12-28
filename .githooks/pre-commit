@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs the checks required by CONTRIBUTING.md when a commit touches code.
+code='crates Cargo.toml Cargo.lock rust-toolchain.toml'
+
+git diff --cached --quiet -- $code && exit 0
+
+# The checks read the files on disk: they must match what is being committed.
+if ! git diff --quiet -- $code || [ -n "$(git ls-files --others --exclude-standard -- $code)" ]; then
+    echo "pre-commit: some code changes are not staged, so the checks would test something else." >&2
+    echo "Stage them, or set them aside with: git stash push --keep-index --include-untracked" >&2
+    exit 1
+fi
+
+set -e
+cargo fmt --all --check
+cargo clippy --quiet --workspace --all-targets -- -D warnings
+cargo test --quiet --workspace
