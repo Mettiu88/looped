@@ -1,0 +1,28 @@
+{
+  "name": "looped-website",
+  "version": "1.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "from-repo": "node from-repo.mjs",
+    "predev": "npm run from-repo",
+    "dev": "next dev",
+    "prebuild": "npm run from-repo",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "nextra": "^4.6.1",
+    "nextra-theme-docs": "^4.6.1",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "zod": "4.3.6"
+  }
+}

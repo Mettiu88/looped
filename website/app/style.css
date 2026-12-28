@@ -1,0 +1,201 @@
+/* The colours of the application: crates/looped/src/style.rs */
+:root {
+  --ink: #e6e7ea;
+  --dim: #a2a7b1;
+  --panel: #24272c;
+  --well: #121316;
+  --edge: #50555f;
+  --line: #3a3e46;
+  --deck-a: #4c9be8;
+  --deck-b: #e8743b;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.footer {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--dim);
+}
+.footer a {
+  text-decoration: underline;
+}
+
+.home {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4rem) 0 4rem;
+  color: var(--ink);
+  line-height: 1.6;
+}
+.home h1 {
+  font-size: clamp(2.5rem, 8vw, 5.25rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.home h2 {
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.home h3 {
+  font-weight: 650;
+}
+.home p {
+  max-width: 38rem;
+  color: var(--dim);
+  text-wrap: pretty;
+}
+.home p b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.home section p {
+  margin-top: 0.6rem;
+}
+.home a:focus-visible,
+.home button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.opening p {
+  margin: 1.25rem 0 1.75rem;
+  font-size: clamp(1.05rem, 2vw, 1.25rem);
+}
+
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  font-size: 0.9rem;
+  color: var(--dim);
+}
+.download,
+.two-decks button {
+  border-radius: 6px;
+  background: var(--ink);
+  color: #0b0c0e;
+  font-weight: 650;
+}
+.download {
+  padding: 0.8rem 1.4rem;
+  font-size: 1.05rem;
+}
+.download:hover,
+.two-decks button:hover {
+  background: #fff;
+}
+
+.two-decks {
+  margin: clamp(2.5rem, 6vw, 4rem) 0 0;
+}
+.deck {
+  position: relative;
+  height: clamp(6rem, 13vw, 9rem);
+  background: var(--well);
+}
+.deck.a {
+  margin-bottom: 4px;
+}
+.deck canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.deck span {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  width: 1.75rem;
+  border-radius: 5px;
+  text-align: center;
+  font-weight: 700;
+  color: #0b0c0e;
+}
+.deck.a span {
+  background: var(--deck-a);
+}
+.deck.b span {
+  background: var(--deck-b);
+}
+.two-decks figcaption {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.two-decks button {
+  flex: none;
+  width: 6rem;
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
+
+.home section {
+  margin-top: clamp(4rem, 10vw, 7rem);
+}
+.part {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.whole .part {
+  margin-top: 2rem;
+}
+
+.detail {
+  display: grid;
+  gap: 1.5rem;
+}
+.facts {
+  display: grid;
+  gap: 2.5rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--line);
+}
+.facts h2 {
+  font-size: 1.2rem;
+}
+
+.ending .get {
+  margin-top: 1.5rem;
+}
+.warning {
+  max-width: 44rem;
+  margin-top: 2rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.warning a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+@media (min-width: 56rem) {
+  .detail:not(.wide) {
+    grid-template-columns: 19rem 1fr;
+    align-items: center;
+    gap: 3.5rem;
+  }
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
