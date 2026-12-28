@@ -24,7 +24,10 @@ impl App {
 
     /// Where the deck is or, with Quantise, the closest multiple of some beats.
     fn point_here(&self, deck: DeckId, beats: f64) -> f64 {
-        let position = self.decks[deck as usize].position;
+        self.point_near(deck, self.decks[deck as usize].position, beats)
+    }
+
+    fn point_near(&self, deck: DeckId, position: f64, beats: f64) -> f64 {
         self.quantise(deck).map_or(position, |grid| {
             let point = grid.nearest(position, beats);
             if point < 0.0 {
@@ -287,12 +290,17 @@ impl App {
     }
 
     pub(super) fn loop_out(&mut self, deck: DeckId) {
-        let end = self.point_here(deck, 1.0);
-        let state = &mut self.decks[deck as usize];
-        // Too close to the beginning, it waits for a better one.
-        let Some(start) = state.loop_in.filter(|start| end - start >= SHORTEST) else {
+        let Some(start) = self.decks[deck as usize].loop_in else {
             return;
         };
+        // The beats may have been found after In: both ends follow them, or neither.
+        let start = self.point_near(deck, start, 1.0);
+        let end = self.point_here(deck, 1.0);
+        // Too close to the beginning, it waits for a better one.
+        if end - start < SHORTEST {
+            return;
+        }
+        let state = &mut self.decks[deck as usize];
         state.loop_in = None;
         state.roll_pad = None;
         let active = ActiveLoop {

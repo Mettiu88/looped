@@ -88,6 +88,6 @@ The tests are in `crates/looped/tests/e2e/cues_and_loops.rs`. The files with Ser
 | LOP-5 | A loop is saved, started again and deleted | `loops_can_be_saved` |
 | LOP-6 | After a roll the track is where it would have been | `a_roll_does_not_lose_time` |
 | JMP-1 | Beat jump moves by the right number of beats, together with the loop | `beat_jump_moves_by_beats` |
-| QNT-1 | With quantise, cues and loops start on the beat and jumps keep it; without, they are exact | `quantise_keeps_the_beat` |
+| QNT-1 | With quantise, cues and loops start on the beat and jumps keep it; without, they are exact | `quantise_keeps_the_beat`, `a_loop_begun_without_the_grid_is_on_the_beat` |
 | QNT-2 | Without a grid what needs it is disabled | `without_a_grid_what_needs_it_is_disabled` |
 | PAD-1 | Pads and loop buttons of the console work in every mode, and their lights follow the state | `pads_work_and_light_up` |

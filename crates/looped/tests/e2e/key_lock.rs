@@ -203,6 +203,8 @@ fn jumps_and_loops_stay_precise() {
     // The same loop, with and without: the beats come back at the same times.
     let listen = |key_lock| {
         let mut app = start(&beats_file(44_100, 0.1, 0.5), key_lock);
+        // The ends of the loop depend on whether there is a grid.
+        app.wait_while("Looking for the beat...");
         let speed = set_tempo(&mut app, 8.0) as f32;
         app.click("Play A");
         app.listen_for(0.02);

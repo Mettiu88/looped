@@ -831,6 +831,25 @@ fn quantise_keeps_the_beat() {
     assert!(is_near(after, here + 0.08, 0.015), "{here}, {after}");
 }
 
+/// QNT-1
+#[test]
+fn a_loop_begun_without_the_grid_is_on_the_beat() {
+    // As when the beats are found between In and Out.
+    let song = Song::new();
+    let mut app = start(&song);
+    play_until(&mut app, &song, 4.0);
+    app.click("Quantise");
+    app.click("Loop in A");
+    app.click("Quantise");
+    app.listen_for(2.0);
+    app.update();
+    app.click("Loop out A");
+    let (start, end) = loop_at(&app, LENGTH).unwrap();
+    assert!(is_near(start, 4.2, 0.02), "{start}");
+    let beats = (end - start) / BEAT;
+    assert!(is_near(beats, beats.round(), 0.05), "{beats}");
+}
+
 /// QNT-2
 #[test]
 fn without_a_grid_what_needs_it_is_disabled() {

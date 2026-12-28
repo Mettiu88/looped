@@ -37,7 +37,7 @@ Loops shorter than 20 ms would be all crossfade, and are refused.
 
 **Quantise** has two effects:
 
-- A new point goes to `Grid::nearest`. Loops shorter than a beat can begin on a fraction of it.
+- A new point goes to `Grid::nearest`. In goes there again when Out is pressed: the grid may have been found meanwhile. Loops shorter than a beat can begin on a fraction of it.
 - A jump while playing becomes a `Move` by a whole number of beats, so the time it takes for the command to arrive does not matter. Paused, or without a grid, it is a `Seek`.
 
 **A hot cue held on a paused deck** works like the Cue button, and shares its point and its code: `Deck::preview` says what is being held, `Held::Cue` or the pad. Only the release of that one stops the deck, so with two pads the last one pressed counts. Play forgets it, and the track goes on.
