@@ -1,0 +1,50 @@
+import { Shot } from '../../components/shot'
+
+# Tempo, Sync and key
+
+## Sync
+
+**SYNC** gives a deck the tempo of the other one and lines up the beats. It does this once, when you press it. After that, tempo and position are yours again.
+
+Loading another track on that deck brings back the tempo of its fader.
+
+## By hand
+
+- The **tempo fader** changes the speed. Down is faster, as on a turntable. The buttons **−** and **+** move it by 0.1%, and the mouse wheel by 0.01%.
+- **±8%**, **±16%** and **±50%** are how far the fader goes.
+- The double arrows **slow down** or **push** the track for as long as you hold them. Use them when the tempo is right but the beats are a little apart.
+
+Without key lock, a faster track also sounds higher. Press the **padlock** to change the speed and keep the pitch. It works best within ±8%: with larger changes you begin to hear it.
+
+## Read the waveforms
+
+<Shot file="window-waveforms" width={1160} height={168} alt="Two waveforms with their beat lines. The green part on deck B is a loop" />
+
+The white line in the centre is what you hear now. Bass is violet, mids are orange, treble is pale yellow. Thin lines are beats, red ones begin a bar. The **+** and **−** on the right show more or less time.
+
+## When the beat is wrong
+
+Press **Grid** on the deck to correct it. Your corrections are saved with the track.
+
+<Shot file="grid" width={580} height={34} alt="The buttons that correct the grid" />
+
+| Button | When to use it |
+|---|---|
+| ×2, ÷2 | The BPM is double or half of what it should be |
+| BPM −, BPM + | The lines are right at the beginning and drift later |
+| Beat 1 here | The red lines are on the wrong beat. Put the first beat of a bar under the centre line, then press it |
+| Tap | No beat was found. While the track plays, press on each beat, at least four times |
+| Key... | The key is wrong |
+| Reset | Go back to what looped found |
+
+A BPM written as **~128** is approximate: the track was played by people, and its tempo moves. It has no lines and cannot use SYNC, so mix it by hand.
+
+## Mix in key
+
+Each track has a code, from 1A to 12B. Two tracks go well together when:
+
+- the code is the same: 8A with 8A
+- the number is one more or one less, with the same letter: 8A with 7A or 9A
+- the number is the same and the letter changes: 8A with 8B
+
+12 is next to 1. You do not need to remember this: the library marks the tracks that agree with the one playing.

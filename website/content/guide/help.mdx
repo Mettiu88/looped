@@ -1,0 +1,45 @@
+import { REPOSITORY } from '../../site'
+
+# When something is wrong
+
+## I hear nothing
+
+1. Look at the list at the top left: is it the right sound card?
+2. Look at **Master** and at the volume of the deck. Then at the crossfader: fully to one side, the other deck is silent.
+3. Look at the level beside the deck. If it moves, the deck is playing, and the problem comes after it.
+4. Press the round arrow beside the sound card to look for it again. This stops the music.
+
+## The headphones are off
+
+The sound card needs four outputs. If yours has them and looped does not see them, look for its driver on the site of the maker.
+
+If they work but you do not hear the deck, turn **Cue/Mix** to the left and press the headphones button of that deck.
+
+## The console does not answer
+
+Only the controls of the Numark Mixtrack Platinum FX work. If you have one and the dot of **Console** is not green, close other DJ programs, which may be using it, then unplug it and connect it again.
+
+## A track does not load
+
+The deck says why. The usual reasons are:
+
+- the format: only MP3, WAV, AIFF, FLAC and M4A, without protection
+- the length: up to 30 minutes
+- the file is no longer there: its row is dimmed
+- the deck is protected: pause it first
+
+## SYNC is off
+
+Both tracks need a beat grid. Wait for the analysis to end. If it says that no regular beat was found, open **Grid** and use **Tap** while the track plays. A track with an approximate BPM, such as **~128**, has to be mixed by hand.
+
+## The beats drift apart after SYNC
+
+One of the two grids is wrong. Move through the track and look where the lines leave the beats, then [correct the grid](/guide/tempo#when-the-beat-is-wrong).
+
+## Matches says it needs something
+
+It compares the library with a deck that is playing, so it needs one, with its BPM and key. Tracks that were never analysed cannot match: choose the folder and press **Analyse**.
+
+## Still wrong?
+
+<a href={`${REPOSITORY}/issues`}>Tell us on GitHub</a>: what you did, what you expected, and what happened. The file `%LOCALAPPDATA%\looped\looped.log` helps. It contains names of files and devices of yours, so read it before you attach it.

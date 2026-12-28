@@ -1,6 +1,6 @@
 # Documentation
 
-Start from [architecture](technical/architecture.md) to understand the code, and from [CONTRIBUTING](../CONTRIBUTING.md) to change it.
+Start from [architecture](technical/architecture.md) to understand the code, and from [CONTRIBUTING](../CONTRIBUTING.md) to change it. The guide for users is in the [website](../website/content/guide).
 
 ## Features
 

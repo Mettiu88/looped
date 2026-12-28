@@ -13,6 +13,7 @@ export default {
       copyPage: false
     }
   },
+  guide: { title: 'Guide', type: 'page' },
   'whats-new': {
     title: "What's new",
     type: 'page',

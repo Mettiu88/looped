@@ -1,0 +1,43 @@
+---
+title: Install
+---
+
+import { DOWNLOAD, REPOSITORY } from '../../site'
+
+# Install looped
+
+You need Windows 10 or 11, 64 bit. looped is tested on Windows 11.
+
+1. <a href={DOWNLOAD}>Download the installer</a> and open it.
+2. Windows warns you that it does not know who made it, because the installer is not signed yet. Press **More info**, then **Run anyway**.
+3. looped opens by itself. It is installed for your user only, so nobody asks for an administrator.
+
+If you would rather not trust an unsigned file, you can <a href={`${REPOSITORY}#build-it`}>build looped from its source</a>.
+
+## Updates
+
+When looped starts, it asks GitHub if there is a new version. If there is one, a message at the top says so and the gear gets a green dot. Nothing is downloaded until you ask:
+
+1. Press the gear, at the top right.
+2. Press **Install and restart**.
+
+The button is off while music plays or a recording is being made, so an update never interrupts a mix. To stop looped from asking, turn off **New versions** in the same window.
+
+## Preferences
+
+The gear also opens the few choices that you make once. Each one takes effect at once.
+
+| Choice | What it does |
+|---|---|
+| Crossfader curve | **Smooth** to mix, **Sharp** to scratch |
+| Protect the playing deck | Stops you from loading a track over the one the audience hears |
+| Folder of the recordings | Where your mixes are saved |
+| Counts as played after | How long the audience must hear a track before it is marked as played |
+| A night ends after | How long without music before the marks are cleared |
+| Matches accepts a BPM within | How far the tempo of a track can be from the one playing |
+
+Everything else is remembered by itself. looped opens with the same tracks on the decks, paused where you left them.
+
+## Remove it
+
+Uninstall looped from the settings of Windows, like any other program. Your library, cues, preferences and recordings stay on the computer. If you want to delete those too, they are in `%LOCALAPPDATA%\looped`, and the recordings are in your Music folder.

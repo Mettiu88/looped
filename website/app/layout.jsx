@@ -58,6 +58,7 @@ export default async function RootLayout({ children }) {
           darkMode={false}
           nextThemes={{ forcedTheme: 'dark', defaultTheme: 'dark' }}
           search={null}
+          copyPageButton={false}
           editLink={null}
           feedback={{ content: null }}
         >

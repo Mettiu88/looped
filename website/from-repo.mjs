@@ -13,6 +13,11 @@ await copyFile(new URL('crates/looped/icon/looped.svg', repo), new URL('public/i
 // Parts of the window, measured on its size of 1160 x 1080 points.
 const parts = {
   window: [0, 0, 1160, 1080],
+  'window-top': [0, 0, 1160, 44],
+  'window-waveforms': [0, 46, 1160, 168],
+  'window-deck': [0, 502, 216, 340],
+  'window-sampler': [0, 390, 1160, 110],
+  'window-effects': [444, 508, 272, 272],
   'window-pads': [0, 216, 580, 168],
   'window-mixer': [216, 502, 728, 340],
   'window-library': [0, 842, 1160, 238]
@@ -28,6 +33,11 @@ const cut = ([left, top, width, height]) =>
   })
 for (const [name, part] of Object.entries(parts)) {
   const file = await cut(part).webp({ quality: 88 }).toBuffer()
+  await writeFile(new URL(`public/${name}.webp`, here), file)
+}
+// Other pictures, of single parts.
+for (const name of ['four-decks', 'grid', 'sounds']) {
+  const file = await sharp(await readFile(new URL(`docs/images/${name}.png`, repo))).webp({ quality: 88 }).toBuffer()
   await writeFile(new URL(`public/${name}.webp`, here), file)
 }
 // What other sites show next to a link to this one.

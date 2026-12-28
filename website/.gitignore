@@ -2,7 +2,7 @@
 /.next
 /next-env.d.ts
 # Copied from the rest of the repository by from-repo.mjs
-/public/window*.webp
+/public/*.webp
 /public/share.jpg
 /public/icon.svg
 /content/whats-new.md

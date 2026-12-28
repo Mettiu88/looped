@@ -24,7 +24,7 @@ The hooks run the checks below at each commit that touches code.
 1. **Write what it does.** A new feature has a sheet in `docs/features/`, from [the template](docs/features/_template.md), with numbered acceptance criteria. A change to a feature updates its sheet.
 2. **Build the simplest version** that works from end to end. No abstractions for the future.
 3. **Test it.** The logic has unit tests. Every criterion has at least one [end-to-end test](docs/technical/testing.md) that names it, for example `/// MIX-2`. A bug fix starts from a test that failed before the fix.
-4. **Document it.** The documents in `docs/technical/` match the code, in the same commit. What users will notice goes in [CHANGELOG.md](CHANGELOG.md), under "Unreleased".
+4. **Document it.** The documents in `docs/technical/` match the code, in the same commit. What users will notice goes in [CHANGELOG.md](CHANGELOG.md), under "Unreleased", and in the [guide](website/content/guide) if they do something differently.
 
 If a commit changes `crates/` and no document needs to change, add a line `No-docs: <reason>` to its message.
 
@@ -39,6 +39,18 @@ cargo test --workspace
 ```
 
 After changing the engine or the audio output, also run the [endurance test](docs/technical/testing.md#device-test). It mixes for 5 minutes on your sound card, in silence.
+
+## Website
+
+The home page and the guide for users are in [`website`](website), made with Nextra. You need Node.js:
+
+```sh
+cd website
+npm install
+npm run dev
+```
+
+The pictures of the window are in `docs/images`, and "What's new" is the changelog: `from-repo.mjs` copies them, so change the originals. The names of the buttons in the guide are the ones in the window.
 
 ## Code
 

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { DOWNLOAD, REPOSITORY } from '../site'
 import { TwoDecks } from './two-decks'
 
@@ -23,6 +24,9 @@ export const Home = () => (
         decks, with a mouse or with a console.
       </p>
       <Download />
+      <p className="next">
+        New to mixing? Start from <Link href="/guide/first-mix">your first mix</Link>.
+      </p>
     </header>
 
     <TwoDecks />
