@@ -76,5 +76,6 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $files = Get-ChildItem releases -File | ForEach-Object FullName
-          $trial = if ($env:VERSION.Contains('-')) { @('--prerelease') } else { @() }
+          # The outer @() keeps it a list: a single text would be passed letter by letter.
+          $trial = @(if ($env:VERSION.Contains('-')) { '--prerelease' })
           gh release create $env:TAG $files --draft --verify-tag --title "looped $env:VERSION" --notes-file notes.md @trial
