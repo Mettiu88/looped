@@ -124,10 +124,13 @@ fn without_the_check_there_is_no_connection() {
     let updates = updates();
     let data = new_path("data");
     let mut app = open(&data);
+    // This first start does look for it.
+    app.wait_until("Update to 9.8.7");
     app.click(OPEN);
     app.click("Check at startup");
     drop(app);
     let before = counts(&updates);
+    assert_eq!(before, [1, 0, 0]);
 
     let mut app = open(&data);
     app.wait_seconds(5);
