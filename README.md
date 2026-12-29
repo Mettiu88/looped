@@ -4,7 +4,7 @@
 
 **[Website](https://looped-dj.vercel.app)** · [Guide](https://looped-dj.vercel.app/guide) · [Download](#download)
 
-![The looped window in dark grey: two scrolling waveforms at the top, then the two tracks with their pads, the sampler, the decks with the mixer, and the library. Everything of deck A is blue, everything of deck B is orange](docs/images/window.png)
+![The looped window in dark grey: two scrolling waveforms at the top, then the two tracks with their pads, the sampler, the decks with their jog wheels, the mixer, and the library. Everything of deck A is blue, everything of deck B is orange](docs/images/window.png)
 
 > **Preview.** Everything below is built and covered by tests, but looped is young: try it at home before a night in public. It is developed and tested on Windows, with a Numark Mixtrack Platinum FX. Other consoles work as sound cards, but their controls are not supported yet.
 
@@ -36,7 +36,7 @@ When a new version comes out looped tells you, and installs it only when you pre
 - **Works from the console:** play, cue, jog wheels, tempo, equaliser, faders, pads, lights and screens of the Mixtrack Platinum FX. Tracks are chosen and loaded from there too.
 - **Records the mix:** what the audience hears, in a WAV file.
 - **Starts again from where you were:** tracks on their decks, sound card, effects, library. If a cable comes loose and is put back within 30 seconds, the music goes on by itself.
-- **Adapts to you:** behind the gear, a crossfader that fades or cuts, protection of the deck that plays, the folder of the recordings.
+- **Adapts to you:** behind the gear, a crossfader that fades or cuts, protection of the deck that plays, the keys of the keyboard, the folder of the recordings.
 - **Previews in the headphones:** listen to the next track while the audience hears the current one. It needs a sound card with four outputs, like those built into most DJ consoles.
 
 Each feature, with its limits, is described in the [documentation](docs/README.md#features).

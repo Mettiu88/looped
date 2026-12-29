@@ -40,9 +40,9 @@ export const Home = () => (
       <img
         className="part"
         src="/window.webp"
-        width={1160}
+        width={1400}
         height={1080}
-        alt="The looped window: two scrolling waveforms, two tracks with their pads, the sampler, the decks with the mixer and the effects, and the library"
+        alt="The looped window: two scrolling waveforms, two tracks with their pads, the sampler, the decks with their jog wheels, the mixer with the effects, and the library"
       />
     </section>
 
@@ -66,6 +66,18 @@ export const Home = () => (
         </p>
       </div>
       <Part file="window-mixer" width={728} height={340} alt="The mixer, with the six effects and the crossfader in the middle" />
+    </section>
+
+    <section className="detail wide">
+      <div>
+        <h2>Scratch with a mouse</h2>
+        <p>
+          Turn the jog wheels with one hand and cut the sound from the keyboard with the other. The most used
+          controls have a <Link href="/guide/keyboard">key</Link>, and you can choose which. On a small
+          screen without the wheels, you scratch on the waveform.
+        </p>
+      </div>
+      <Part file="window-wheels" width={968} height={340} alt="The two jog wheels with their Scratch buttons, and the mixer between them" />
     </section>
 
     <section className="detail wide">
