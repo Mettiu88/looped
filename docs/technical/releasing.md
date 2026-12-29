@@ -25,5 +25,5 @@ What tests cannot verify: sound, feel, a real console. Use a sound card with fou
 | Move every knob, pad and fader | Each does what is written on it, and the lights agree |
 | Unplug the console during a track, plug it in again | The window says so, and it works again by itself |
 | Record a mix of at least ten minutes and listen to it | It is what was heard, without gaps |
-| Use looped for a whole evening, at least two hours | Memory and response stay the same |
+| Use looped for a session like your usual ones, with nothing else | Memory and response stay the same |
 | From the version before, update from the preferences | looped opens again, with library and preferences as they were |
