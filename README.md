@@ -2,6 +2,8 @@
 
 **A DJ mixing application written from scratch in Rust**: four decks, a mixer, headphone cueing and coloured waveforms.
 
+**[Website](https://looped-dj.vercel.app)** · [Guide](https://looped-dj.vercel.app/guide) · [Download](#download)
+
 ![The looped window in dark grey: two scrolling waveforms at the top, then the two tracks with their pads, the sampler, the decks with the mixer, and the library. Everything of deck A is blue, everything of deck B is orange](docs/images/window.png)
 
 > **Preview.** Everything below is built and covered by tests, but looped is young: try it at home before a night in public. It is developed and tested on Windows, with a Numark Mixtrack Platinum FX. Other consoles work as sound cards, but their controls are not supported yet.
