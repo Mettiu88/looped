@@ -62,7 +62,7 @@ Each deck has a row of eight pads, and above it their five modes: Hot Cue, Auto 
 | Loop button | Loops 4 beats, or leaves the loop |
 | Loop 1/2 and x2 | Halve and double the loop; with Shift they are In and Out |
 
-Pads are lit when they contain something or while their loop plays.
+Pads are lit when they contain something or while their loop plays. Those that jump are lit as long as they are held. The window shows the same.
 
 ## Not included
 
@@ -91,3 +91,4 @@ The tests are in `crates/looped/tests/e2e/cues_and_loops.rs`. The files with Ser
 | QNT-1 | With quantise, cues and loops start on the beat and jumps keep it; without, they are exact | `quantise_keeps_the_beat`, `a_loop_begun_without_the_grid_is_on_the_beat` |
 | QNT-2 | Without a grid what needs it is disabled | `without_a_grid_what_needs_it_is_disabled` |
 | PAD-1 | Pads and loop buttons of the console work in every mode, and their lights follow the state | `pads_work_and_light_up` |
+| PAD-2 | A pad that jumps is lit while it is held on the console, also in the window, and never stays lit | `a_pad_that_jumps_is_lit_while_it_is_held` |

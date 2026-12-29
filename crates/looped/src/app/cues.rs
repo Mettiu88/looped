@@ -77,6 +77,7 @@ impl App {
             return;
         }
         let state = &mut self.decks[deck as usize];
+        state.pressed_pads[slot] = pressed;
         if !pressed {
             // Shift, or the mode, may have changed meanwhile.
             if state.roll_pad == Some(slot) {

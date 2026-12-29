@@ -11,7 +11,7 @@ use crate::key::{Key, TrackKey};
 use crate::loader::{LONGEST_TRACK, LoadedTrack, Loading};
 use crate::pads::{ActiveLoop, Mode};
 use crate::pickup::{self, Pickup};
-use crate::points::Points;
+use crate::points::{Points, SLOTS};
 use crate::settings::{DeckSettings, Place};
 use crate::tempo::Tempo;
 use crate::waveform_view::Marks;
@@ -62,6 +62,8 @@ pub struct Deck {
     /// The pad that is holding a roll, and the one held in the window.
     pub roll_pad: Option<usize>,
     pub window_pad: Option<usize>,
+    /// The pads that are being pressed.
+    pub pressed_pads: [bool; SLOTS],
     pub pad_mode: Mode,
     /// The mode button held on the console, and since when.
     pub mode_held: Option<(Mode, f64)>,
@@ -116,6 +118,7 @@ impl Default for Deck {
             loop_in: None,
             roll_pad: None,
             window_pad: None,
+            pressed_pads: [false; SLOTS],
             pad_mode: Mode::default(),
             mode_held: None,
             channel: Channel::default(),

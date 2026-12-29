@@ -933,3 +933,46 @@ fn pads_work_and_light_up() {
     push(&mut app, HOT_CUE);
     assert_eq!(light(&app.sent_to_console(), 0x94, PAD + 2), LIT);
 }
+
+/// PAD-2
+#[test]
+fn a_pad_that_jumps_is_lit_while_it_is_held() {
+    const LIT: Option<u8> = Some(0x7F);
+    const DIM: Option<u8> = Some(0x01);
+    let mut app = TestApp::start_with_console(&[]);
+    push(&mut app, BEAT_JUMP);
+    // Without a grid it does nothing.
+    app.console(&[pressed(PAD + 5)]);
+    assert!(!app.is_selected("Pad 6 A"));
+    app.console(&[released(PAD + 5)]);
+
+    app.load_with_beats("A", &Song::new().file);
+    app.sent_to_console();
+    app.console(&[pressed(PAD + 5)]);
+    assert!(app.is_selected("Pad 6 A") && !app.is_selected("Pad 5 A"));
+    let sent = app.sent_to_console();
+    assert_eq!(light(&sent, 0x94, PAD + 5), LIT);
+    assert_eq!(light(&sent, 0x94, PAD + 4), None);
+    app.wait_seconds(2);
+    assert!(app.is_selected("Pad 6 A"));
+    app.console(&[released(PAD + 5)]);
+    assert!(!app.is_selected("Pad 6 A"));
+    assert_eq!(light(&app.sent_to_console(), 0x94, PAD + 5), DIM);
+
+    // One pressed with the mouse does not stay lit.
+    app.click("Pad 6 A");
+    app.update();
+    assert!(!app.is_selected("Pad 6 A"));
+
+    // Nor does one that is held when the deck changes, or when the console goes away.
+    app.console(&[pressed(PAD + 5)]);
+    app.click("Choose deck C");
+    app.click("Choose deck A");
+    assert!(!app.is_selected("Pad 6 A"));
+    app.console(&[released(PAD + 5)]);
+    app.console(&[pressed(PAD + 5)]);
+    assert!(app.is_selected("Pad 6 A"));
+    app.set_console(false);
+    app.wait_seconds(2);
+    assert!(!app.is_selected("Pad 6 A"));
+}

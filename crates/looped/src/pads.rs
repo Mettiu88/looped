@@ -89,8 +89,8 @@ pub struct Touched {
 }
 
 impl Deck {
-    /// Whether a pad is lit: it contains something, or its loop is playing. A sound that is
-    /// playing blinks.
+    /// Whether a pad is lit: it contains something, its loop is playing, or it is jumping. A
+    /// sound that is playing blinks.
     pub fn is_pad_lit(&self, slot: usize, sampler: &Sampler, time: f64) -> bool {
         match self.pad_mode {
             Mode::HotCue | Mode::SavedLoops => {
@@ -101,7 +101,8 @@ impl Deck {
                 let beats = self.looping.and_then(|active| active.beats);
                 beats == Some(LENGTHS[slot])
             }
-            Mode::BeatJump | Mode::FaderCuts => false,
+            Mode::BeatJump => self.pressed_pads[slot] && self.grid().is_some(),
+            Mode::FaderCuts => false,
             Mode::Sampler => {
                 let (is_full, is_playing) = sampler.state(slot);
                 is_full && !(is_playing && (time * BLINKS).fract() >= 0.5)
@@ -308,9 +309,8 @@ impl Deck {
         } else if response.clicked() {
             // One that can be held gets here if it was pressed and released between two redraws.
             let shift = self.pad_mode == Mode::Roll;
-            touched.events.push(Event::Pad(deck, slot, true, shift));
-            if is_holdable {
-                touched.events.push(Event::Pad(deck, slot, false, shift));
+            for pressed in [true, false] {
+                touched.events.push(Event::Pad(deck, slot, pressed, shift));
             }
         }
         if let Some(kind) = kind.filter(|_| has_point) {
