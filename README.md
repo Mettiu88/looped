@@ -32,7 +32,7 @@ When a new version comes out looped tells you, and installs it only when you pre
 - **Matches the tempo by hand:** a fader for each deck, with a range of ±8%, ±16% or ±50% and steps as small as 0.01%, plus two buttons to push a track or slow it down for a moment. With **key lock** the pitch stays the same.
 - **Mixes:** gain, three-band equaliser, filter and volume for each deck, crossfader, and a limiter that keeps the output from distorting.
 - **Has six effects:** high pass, low pass, flanger, echo, reverb and phaser, in time with the track. Echo and reverb die away by themselves when a deck leaves them.
-- **Scratches:** a hand on the jog wheel holds the track like a record, backspins included. In a wide window there are jog wheels for the mouse too, with keys to cut the sound.
+- **Scratches:** a hand on the jog wheel holds the track like a record, backspins included. The mouse does it on the waveform and, in a wide window, on jog wheels, with keys to cut the sound.
 - **Works from the console:** play, cue, jog wheels, tempo, equaliser, faders, pads, lights and screens of the Mixtrack Platinum FX. Tracks are chosen and loaded from there too.
 - **Records the mix:** what the audience hears, in a WAV file.
 - **Starts again from where you were:** tracks on their decks, sound card, effects, library. If a cable comes loose and is put back within 30 seconds, the music goes on by itself.
@@ -46,7 +46,7 @@ Each feature, with its limits, is described in the [documentation](docs/README.m
 1. Choose the sound card at the top. A Mixtrack console is selected by itself.
 2. Choose a track in the library at the bottom and press the arrow of **Load** on a deck, or drag it there. If it is empty, press **Add folder** first.
 3. Press **Play**, the large round button, on one deck.
-4. Prepare the other one: while it is paused, drag its large waveform to put a beat on the centre line. **Cue point**, below Play, plays from there as long as you hold it, then goes back. With a four-output card, press the headphones to hear it there.
+4. Prepare the other one: while it is paused, drag its large waveform to put a beat on the centre line. **Cue point**, the round button near Play, plays from there as long as you hold it, then goes back. With a four-output card, press the headphones to hear it there.
 5. Start it and press **Sync**, or match the tempo with its fader and line up the beats with the double arrows, **Push** and **Slow down**. Then move the crossfader.
 
 Knobs turn by dragging up and down or with the mouse wheel. A double click brings them back to the centre. With the mouse over it, every button says its name and what it does.

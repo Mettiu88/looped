@@ -160,7 +160,10 @@ impl Deck {
         let mut touched = Touched::default();
         ui.spacing_mut().item_spacing.x = 4.0;
         let space = ui.spacing().item_spacing.x * (SLOTS - 1) as f32;
-        let size = vec2((ui.available_width() - space) / SLOTS as f32, 34.0);
+        let size = vec2(
+            (ui.available_width() - space) / SLOTS as f32,
+            ui.available_height(),
+        );
         for slot in 0..SLOTS {
             let response = self.show_pad(ui, deck, slot, size, sampler, &mut touched);
             let key = keys.map_or("", |keys| keys.name(deck, Action::Pad(slot % PAD_KEYS)));

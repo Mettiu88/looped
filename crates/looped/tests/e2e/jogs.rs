@@ -81,13 +81,16 @@ fn pitches(heard: &[f32]) -> (f32, f32) {
 fn the_wheels_appear_where_there_is_room() {
     let mut app = TestApp::start_with_console(&[]);
     app.resize([1399.0, 1000.0]);
-    assert!(!app.shows("Jog A") && !app.shows("Scratch A"));
+    // The button to scratch is on the waveforms.
+    assert!(!app.shows("Jog A") && app.is_left_of("Scratch A", "Zoom in"));
+    assert!(app.is_above("Scratch A", "Play A"));
     app.assert_everything_fits();
     for size in [WIDE, [1536.0, 940.0], [2048.0, 1080.0]] {
         app.resize(size);
         assert!(app.is_left_of("Jog A", "Volume A"));
         assert!(app.is_left_of("Volume B", "Jog B"));
         assert!(app.height("Jog A") >= 180.0);
+        assert!(app.is_above("Jog A", "Scratch A"));
         app.assert_everything_fits();
     }
     app.resize([1160.0, 1080.0]);

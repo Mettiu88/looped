@@ -14,7 +14,7 @@ Only what is decided **once and not while mixing**. Auto gain, quantise, key loc
 
 - A button with a gear, at the top, opens it. **Close**, Esc or a click outside close it.
 - It opens in the middle, over everything else, which stays in sight but darker. **Music, console and recording go on.** The mouse only reaches this window: a click outside closes it and does nothing else.
-- The choices are in groups, one below the other: Mixing, Night, Updates, About. When they do not fit, the window scrolls.
+- The choices are in groups, one below the other: Mixing, Night, Updates, About. When they do not fit, as in a [low window](low-windows.md), the window scrolls.
 - Each choice takes effect at once and is saved: there is no OK to press.
 - **Restore** beside a choice brings back its usual value. It is off when the value is already that.
 
@@ -53,7 +53,7 @@ The tests are in `crates/looped/tests/e2e/preferences.rs`.
 
 | ID | Criterion | End-to-end test |
 |---|---|---|
-| PRE-1 | The window opens and closes while music and console go on without interruptions, and everything fits in the smallest window of looped | `the_window_does_not_stop_the_music` |
+| PRE-1 | The window opens and closes while music and console go on without interruptions, and everything fits in a window of 1160 × 940 points | `the_window_does_not_stop_the_music` |
 | PRE-2 | With the sharp crossfader both decks are at full volume in the middle and near the ends, and silent at the opposite end. Changing it makes no clicks | `the_crossfader_can_be_sharp` |
 | PRE-3 | A protected deck refuses a track while the audience hears it, from window and console, and accepts it when paused | `the_playing_deck_can_be_protected` |
 | PRE-4 | Recordings go to the chosen folder, from the next one. A missing folder is said | `recordings_go_where_chosen` |

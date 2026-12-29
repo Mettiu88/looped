@@ -35,6 +35,8 @@ pub enum Icon {
     Clock,
     Search,
     Gear,
+    /// Up and down, to take more room.
+    Taller,
 }
 
 /// Paints an icon around a point.
@@ -158,6 +160,10 @@ pub fn paint(painter: &Painter, icon: Icon, centre: Pos2, size: f32, colour: Col
         }
         Icon::Disc => {
             arc((12.0, 12.0), 6.5, 0.0, TAU, 6.5);
+        }
+        Icon::Taller => {
+            shape(&[(12.0, 2.0), (19.0, 9.5), (5.0, 9.5)]);
+            shape(&[(5.0, 14.5), (19.0, 14.5), (12.0, 22.0)]);
         }
         Icon::Gear => {
             arc((12.0, 12.0), 5.6, 0.0, TAU, 4.2);

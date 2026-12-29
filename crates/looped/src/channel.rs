@@ -36,8 +36,8 @@ fn index(knob: console::Knob) -> usize {
 }
 
 impl Channel {
-    /// Shows the knobs, and gives the commands for what was changed.
-    pub fn show_knobs(&mut self, ui: &mut egui::Ui, deck: DeckId) -> Vec<Command> {
+    /// Shows the knobs, small or not, and gives the commands for what was changed.
+    pub fn show_knobs(&mut self, ui: &mut egui::Ui, deck: DeckId, small: bool) -> Vec<Command> {
         let mut commands = Vec::new();
         let pickups = std::mem::take(&mut self.pickups);
         let pickup = |knob| &pickups[index(knob)];
@@ -48,7 +48,7 @@ impl Channel {
             place: 0.0,
         };
         let turned = pickup(console::Knob::Gain).show(ui, |ui| {
-            knob("Gain").show(ui, &mut self.gain, |gain| decibels(gain * GAIN_DB))
+            knob("Gain").show_sized(ui, &mut self.gain, |gain| decibels(gain * GAIN_DB), small)
         });
         if turned {
             commands.push(self.gain_command(deck));
@@ -56,12 +56,14 @@ impl Channel {
         for (band, label) in [(Band::High, "High"), (Band::Mid, "Mid"), (Band::Low, "Low")] {
             let value = &mut self.equaliser[band as usize];
             let pickup = pickup(console::Knob::Equaliser(band));
-            if pickup.show(ui, |ui| knob(label).show(ui, value, equaliser_text)) {
+            if pickup.show(ui, |ui| {
+                knob(label).show_sized(ui, value, equaliser_text, small)
+            }) {
                 commands.push(self.equaliser_command(deck, band));
             }
         }
         let turned = pickup(console::Knob::Filter).show(ui, |ui| {
-            knob("Filter").show(ui, &mut self.filter, filter_text)
+            knob("Filter").show_sized(ui, &mut self.filter, filter_text, small)
         });
         self.pickups = pickups;
         if turned {

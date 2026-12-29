@@ -22,6 +22,7 @@ const BEATS: [(f32, &str); 6] = [
 pub const WIDTH: f32 = 252.0;
 const SPACING: f32 = 5.0;
 const BUTTON_HEIGHT: f32 = 30.0;
+const LOW_BUTTON_HEIGHT: f32 = 28.0;
 /// While a deck is in the effects, their lights change this often, in seconds.
 const BLINK: f64 = 0.25;
 
@@ -97,12 +98,19 @@ impl Effects {
     }
 
     /// `decks` are the chosen ones, with whether they are in the effects.
-    pub fn show(&mut self, ui: &mut egui::Ui, decks: [(DeckId, bool); 2]) -> Touched {
+    /// In a low window it has no captions.
+    pub fn show(&mut self, ui: &mut egui::Ui, decks: [(DeckId, bool); 2], is_low: bool) -> Touched {
         let mut touched = Touched::default();
         ui.spacing_mut().item_spacing = egui::vec2(SPACING, SPACING);
-        let size =
-            |count: f32| egui::vec2((WIDTH - SPACING * (count - 1.0)) / count, BUTTON_HEIGHT);
-        style::caption(ui, WIDTH, "Effects");
+        let height = if is_low {
+            LOW_BUTTON_HEIGHT
+        } else {
+            BUTTON_HEIGHT
+        };
+        let size = |count: f32| egui::vec2((WIDTH - SPACING * (count - 1.0)) / count, height);
+        if !is_low {
+            style::caption(ui, WIDTH, "Effects");
+        }
         // In the same places as on the console.
         for effects in Effect::ALL.chunks(3) {
             ui.horizontal(|ui| {
@@ -122,9 +130,13 @@ impl Effects {
                 }
             });
         }
-        ui.add_space(5.0);
+        if !is_low {
+            ui.add_space(5.0);
+        }
         ui.horizontal(|ui| {
-            ui.add_space(14.0);
+            if !is_low {
+                ui.add_space(14.0);
+            }
             let knob = Knob {
                 name: "Wet/Dry".into(),
                 label: "Wet/Dry",
@@ -132,7 +144,8 @@ impl Effects {
                 place: 0.5,
             };
             let mut mix = self.0.mix;
-            if knob.show(ui, &mut mix, |value| format!("{:.0}%", value * 100.0)) {
+            let percent = |value: f32| format!("{:.0}%", value * 100.0);
+            if knob.show_sized(ui, &mut mix, percent, is_low) {
                 touched.commands.push(self.set_mix(mix));
             }
             ui.add_space(10.0);
@@ -153,8 +166,10 @@ impl Effects {
                 }
             }
         });
-        ui.add_space(5.0);
-        style::caption(ui, WIDTH, "Send to effects");
+        if !is_low {
+            ui.add_space(5.0);
+            style::caption(ui, WIDTH, "Send to effects");
+        }
         ui.horizontal(|ui| {
             for (deck, on) in decks {
                 let button = Button {

@@ -1226,6 +1226,39 @@ impl TestApp {
         nodes.into_iter().map(|(_, name, _)| name).collect()
     }
 
+    /// Kind and name of everything that can be used, in order of name.
+    pub fn controls(&self) -> Vec<String> {
+        let mut nodes = self.nodes();
+        nodes.retain(|(role, ..)| !matches!(role, Role::Label | Role::Image));
+        let mut names: Vec<_> = nodes
+            .into_iter()
+            .map(|(role, name, _)| format!("{role:?} {name}"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// A click with the mouse in the middle of a control, if nothing covers it.
+    pub fn click_there(&mut self, name: &str) {
+        let point = self.around(name, 0.0, 0.0);
+        self.mouse_down(point);
+        self.mouse_up(point);
+        self.update();
+    }
+
+    /// The window finds out how large the screen is. Returns the height it asks for, if any.
+    pub fn set_screen(&mut self, size: [f32; 2]) -> Option<f32> {
+        let viewports = &mut self.window.input_mut().viewports;
+        let viewport = viewports.entry(egui::ViewportId::ROOT).or_default();
+        viewport.monitor_size = Some(size.into());
+        self.window.step();
+        let output = &self.window.output().viewport_output[&egui::ViewportId::ROOT];
+        output.commands.iter().find_map(|command| match command {
+            egui::ViewportCommand::InnerSize(size) => Some(size.y),
+            _ => None,
+        })
+    }
+
     /// Kind, name and place of everything that can be read or touched.
     fn nodes(&self) -> Vec<(Role, String, Rect)> {
         let roles = [
@@ -1277,9 +1310,14 @@ impl TestApp {
                 let is_part = *other_role == Role::Label
                     && matches!(role, Role::Slider | Role::Button)
                     && rect.expand(0.5).contains_rect(*place);
+                // The button to scratch is on the waveform it is for.
+                let is_on_its_waveform = [(name, other), (other, name)].iter().any(|(a, b)| {
+                    let deck = a.strip_prefix("Scratch ");
+                    deck.is_some_and(|deck| **b == format!("Waveform {deck}"))
+                });
                 let common = rect.shrink(0.5).intersect(place.shrink(0.5));
                 assert!(
-                    is_part || !common.is_positive(),
+                    is_part || is_on_its_waveform || !common.is_positive(),
                     "{name} {rect:?} and {other} {place:?}"
                 );
             }

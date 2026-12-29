@@ -15,7 +15,7 @@ pub const HEIGHT: f32 = 56.0;
 const RADIUS: f32 = 14.0;
 /// The same for one with its name beside it.
 pub const SMALL_WIDTH: f32 = 84.0;
-const SMALL_HEIGHT: f32 = 32.0;
+pub const SMALL_HEIGHT: f32 = 32.0;
 const SMALL_RADIUS: f32 = 10.0;
 /// Movement of the hand from one end to the other.
 const POINTS_PER_TURN: f32 = 200.0;
@@ -45,12 +45,7 @@ struct Turning {
 }
 
 impl Knob<'_> {
-    /// Shows the knob, with `text` for its value. Returns true if it was turned.
-    pub fn show(self, ui: &mut egui::Ui, value: &mut f32, text: impl Fn(f32) -> String) -> bool {
-        self.show_sized(ui, value, text, false)
-    }
-
-    /// The same, in less room: lower, with the name beside it.
+    /// In less room: lower, with the name beside it.
     pub fn show_small(
         self,
         ui: &mut egui::Ui,
@@ -60,7 +55,8 @@ impl Knob<'_> {
         self.show_sized(ui, value, text, true)
     }
 
-    fn show_sized(
+    /// Shows the knob, small or not, with `text` for its value. Returns true if it was turned.
+    pub fn show_sized(
         self,
         ui: &mut egui::Ui,
         value: &mut f32,

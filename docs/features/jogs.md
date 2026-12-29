@@ -9,7 +9,7 @@ A jog wheel for each side of the window, to scratch, push and place a track with
 ### Where they are
 
 - Each one is between the controls of its deck and the mixer. Knobs and volumes move towards the effects to make room.
-- They need a window at least **1400 points** wide. There they are 180 points across, and grow with the window up to 288. In a narrower window they are not shown, and everything stays where it is without them.
+- They need a window at least **1400 points** wide. There they are 180 points across, and grow with the window up to 288. In a [low window](low-windows.md) they are from 172 to 192. In a narrower window they are not shown, and everything stays where it is without them.
 - Each one belongs to the [chosen deck](four-decks.md) of its side, with its colour and letter.
 
 ### What it shows
@@ -34,7 +34,7 @@ It is dragged around its centre, and the whole wheel does the same thing: there 
 
 ### The Scratch button
 
-- One for each wheel, below it. It is lit when scratching is on.
+- One for each wheel, below it. Without wheels it is on the large waveform of each chosen deck, beside its letter. It is lit when scratching is on.
 - It is the **same state as the Scratch button of the console**, for each deck: pressing one lights up both. It is on at startup.
 - Pressed while the wheel is held, it counts from the next time the wheel is taken.
 
@@ -42,7 +42,7 @@ It is dragged around its centre, and the whole wheel does the same thing: there 
 
 - With Scratch on, dragging the large waveform of a **playing** track scratches it: the sound under the mouse stays under the mouse. A straight movement is easier than a round one.
 - With Scratch off it does nothing, and a paused track is [moved in silence](tempo.md#waveforms) as ever.
-- It works on the waveforms of the chosen decks, and only where the wheels and their button are shown: otherwise nothing would say whether scratching is on.
+- It works on the waveforms of the chosen decks, in windows of any size: beside the letter, or below the wheel, the button says whether scratching is on.
 
 ### When something else happens
 
@@ -64,7 +64,7 @@ The tests are in `crates/looped/tests/e2e/jogs.rs`.
 
 | ID | Criterion | End-to-end test |
 |---|---|---|
-| JOG-1 | From 1400 points there is a wheel for each side and nothing overlaps or is cut. Below, there is none and nothing has moved | `the_wheels_appear_where_there_is_room` |
+| JOG-1 | From 1400 points there is a wheel for each side and nothing overlaps or is cut. Below, there is none, and the Scratch buttons are on the waveforms | `the_wheels_appear_where_there_is_room` |
 | JOG-2 | The mark follows the track: playing, paused, scratched and after a jump | `the_mark_turns_with_the_track` |
 | JOG-3 | With Scratch on the track follows the wheel in both directions, and on release goes on, or is paused again | `the_wheel_scratches` |
 | JOG-4 | After any movement the track is where the turns have brought it, also outside the wheel, and the centre only holds it | `the_wheel_follows_the_mouse` |

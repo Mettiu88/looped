@@ -42,13 +42,25 @@ use crate::waveform_view::{self, Zoom};
 use connections::Connections;
 
 pub const WINDOW_SIZE: [f32; 2] = [1160.0, 1080.0];
-pub const MIN_WINDOW_SIZE: [f32; 2] = [1160.0, 940.0];
+pub const MIN_WINDOW_SIZE: [f32; 2] = [1160.0, 640.0];
 /// Of the bar at the top, without its messages.
 const BAR_HEIGHT: f32 = 36.0;
 /// Of title, times, whole track and pads.
 const HEADING_HEIGHT: f32 = 172.0;
 /// Height of decks and mixer. The library takes the rest of the window.
 const DECKS_HEIGHT: f32 = 340.0;
+/// Below this height decks and mixer are lower. See `docs/features/low-windows.md`.
+const LOW_WINDOW: f32 = 940.0;
+const LOW_HEADING_HEIGHT: f32 = 136.0;
+const LOW_DECKS_HEIGHT: f32 = 236.0;
+/// The library has room for five tracks before the waveforms get higher.
+const LOW_LIBRARY_HEIGHT: f32 = 190.0;
+const LOW_WAVEFORMS_HEIGHT: f32 = 94.0;
+/// With messages above them, not lower than this.
+const LOWEST_WAVEFORMS_HEIGHT: f32 = 64.0;
+const LOW_VOLUME_WIDTH: f32 = 64.0;
+/// Of title bar and taskbar of Windows.
+const SCREEN_BORDERS: f32 = 80.0;
 /// Space in the mixer for the knobs of a deck.
 const CHANNEL_WIDTH: f32 = knob::WIDTH;
 /// And for its volume, with the level beside it.
@@ -85,6 +97,7 @@ const JOG_BUTTON: egui::Vec2 = egui::vec2(84.0, 26.0);
 const JOG_SPACE: f32 = 6.0;
 /// Around the parts of the mixer when there are wheels, at least and at most.
 const JOG_GAPS: (f32, f32) = (9.0, 16.0);
+const LOW_JOG_GAP: f32 = 8.0;
 /// Of the buttons of a deck, beside its tempo.
 const TRANSPORT_WIDTH: f32 = 120.0;
 /// Below this level, from 0 to 1, the audience does not notice a deck.
@@ -92,7 +105,39 @@ const AUDIBLE: f32 = 0.1;
 /// Closer than this, two tempos are the same, in BPM.
 const SAME_BPM: f64 = 0.05;
 
+/// Where the parts of a deck begin, and how high they are.
+struct Rows {
+    choice: (f32, f32),
+    play: (f32, f32),
+    sync: (f32, f32),
+    bend: (f32, f32),
+    tempo: (f32, f32),
+    range: (f32, f32),
+}
+
+const ROWS: Rows = Rows {
+    choice: (26.0, 28.0),
+    play: (64.0, 152.0),
+    sync: (226.0, 28.0),
+    bend: (260.0, 26.0),
+    tempo: (26.0, 260.0),
+    range: (294.0, 24.0),
+};
+
+const LOW_ROWS: Rows = Rows {
+    choice: (22.0, 26.0),
+    play: (54.0, 68.0),
+    sync: (128.0, 28.0),
+    bend: (162.0, 26.0),
+    tempo: (22.0, 168.0),
+    range: (200.0, 24.0),
+};
+
 pub struct App {
+    /// The library is in the place of decks and mixer.
+    large_library: bool,
+    /// The window was compared with the screen, once.
+    fits_screen: bool,
     backend: Box<dyn Backend>,
     desktop: Box<dyn Desktop>,
     midi: Box<dyn Midi>,
@@ -260,6 +305,8 @@ impl App {
             updater: Updater::new(updates),
             knows_of_update: false,
             shows_preferences: false,
+            large_library: false,
+            fits_screen: false,
             preferences_view: preferences::View::default(),
             picking: None,
             picking_recordings: None,
@@ -624,6 +671,61 @@ impl App {
         ui.ctx().content_rect().width() >= jog::MIN_WINDOW_WIDTH
     }
 
+    /// Whether the window is so low that decks and mixer have to be lower.
+    fn is_low(ui: &egui::Ui) -> bool {
+        ui.ctx().content_rect().height() < LOW_WINDOW
+    }
+
+    /// Without wheels nothing can hold them. The waveform is still there.
+    fn lose_wheels(&mut self) {
+        for deck in DeckId::ALL {
+            let grip = self.decks[deck as usize].jog.grip;
+            if matches!(grip, Some(Grip::Scratch | Grip::Push)) {
+                self.lose_jog(deck);
+            }
+        }
+    }
+
+    /// Whether a deck can be scratched, the same as on the console.
+    fn show_scratch(&mut self, ui: &mut egui::Ui, deck: DeckId, hint: &str, size: egui::Vec2) {
+        let button = Button {
+            name: format!("Scratch {deck:?}"),
+            hint,
+            text: "Scratch",
+            selected: self.hands.can_scratch(deck),
+            size,
+            padding: style::TIGHT,
+            ..Default::default()
+        };
+        if button.show(ui).clicked() {
+            self.handle(Event::ScratchMode(deck));
+        }
+    }
+
+    /// The first time the window may be higher than the screen.
+    fn fit_screen(&mut self, ui: &egui::Ui) {
+        if self.fits_screen {
+            return;
+        }
+        let (screen, window, is_free) = ui.input(|input| {
+            let viewport = input.viewport();
+            let is_free = viewport.maximized != Some(true) && viewport.fullscreen != Some(true);
+            (viewport.monitor_size, viewport.inner_rect, is_free)
+        });
+        let (Some(screen), Some(window)) = (screen, window) else {
+            return;
+        };
+        self.fits_screen = true;
+        let height = (screen.y - SCREEN_BORDERS).max(MIN_WINDOW_SIZE[1]);
+        if is_free && window.height() > height {
+            let size = egui::vec2(window.width(), height);
+            let context = ui.ctx();
+            context.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            let corner = egui::pos2(window.left().max(0.0), 0.0);
+            context.send_viewport_cmd(egui::ViewportCommand::OuterPosition(corner));
+        }
+    }
+
     /// Follows the wheels that nobody holds, or that nobody can hold any more.
     fn update_jogs(&mut self, is_in_front: bool) {
         for deck in DeckId::ALL {
@@ -716,19 +818,10 @@ impl App {
             self.nudge(deck, moved, moved);
         }
 
-        let button = Button {
-            name: format!("Scratch {deck:?}"),
-            hint: "on, the wheel scratches; off, it pushes",
-            text: "Scratch",
-            selected: can_scratch,
-            size: JOG_BUTTON,
-            ..Default::default()
-        };
         let place = egui::Align2::CENTER_BOTTOM.align_size_within_rect(JOG_BUTTON, below);
         let middle = egui::Layout::left_to_right(egui::Align::Center);
-        if button.show(&mut child(ui, place, middle)).clicked() {
-            self.handle(Event::ScratchMode(deck));
-        }
+        let hint = "on, the wheel scratches; off, it pushes";
+        self.show_scratch(&mut child(ui, place, middle), deck, hint, JOG_BUTTON);
     }
 
     /// Goes where the wheels turned with Shift have brought the tracks.
@@ -1542,16 +1635,23 @@ impl App {
         let area = ui.max_rect();
         let top = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), 3.0));
         ui.painter().rect_filled(top, 0.0, style::deck_colour(deck));
-        let area = area.shrink2(egui::vec2(12.0, 10.0));
+        let is_low = Self::is_low(ui);
+        let area = area.shrink2(egui::vec2(12.0, if is_low { 6.0 } else { 10.0 }));
+        // Where whole track, modes and pads begin, and how high they are.
+        let [whole, modes, pads] = if is_low {
+            [(45.0, 22.0), (71.0, 24.0), (99.0, 25.0)]
+        } else {
+            [(48.0, 34.0), (88.0, 24.0), (118.0, 34.0)]
+        };
         let middle = egui::Layout::left_to_right(egui::Align::Center);
-        let row = |top: f32, height: f32| {
+        let row = |(top, height): (f32, f32)| {
             let corner = egui::pos2(area.left(), area.top() + top);
             egui::Rect::from_min_size(corner, egui::vec2(area.width(), height))
         };
-        self.title(ui, row(0.0, 42.0), deck);
-        self.whole_track(&mut child(ui, row(48.0, 34.0), middle), deck);
+        self.title(ui, row((0.0, 42.0)), deck);
+        self.whole_track(&mut child(ui, row(whole), middle), deck);
 
-        let (left, right) = row(88.0, 24.0).split_left_right_at_x(area.right() - 62.0);
+        let (left, right) = row(modes).split_left_right_at_x(area.right() - 62.0);
         let mut line = child(ui, left, middle);
         line.spacing_mut().item_spacing.x = 4.0;
         if self.decks[deck as usize].asking_for_serato {
@@ -1581,12 +1681,7 @@ impl App {
 
         let keys = &self.preferences.keys;
         let keys = self.preferences.shortcuts.then_some(keys);
-        let touched = state.show_pads(
-            &mut child(ui, row(118.0, 34.0), middle),
-            deck,
-            &self.sampler,
-            keys,
-        );
+        let touched = state.show_pads(&mut child(ui, row(pads), middle), deck, &self.sampler, keys);
         for event in touched.events {
             self.handle(event);
         }
@@ -1738,7 +1833,6 @@ impl App {
                     // A paused track is placed, in silence.
                     let can_scratch = is_held
                         || state.playing
-                            && has_jogs
                             && self.chosen.contains(&deck)
                             && self.hands.can_scratch(deck);
                     let position = state.shown_position();
@@ -1764,10 +1858,20 @@ impl App {
                     } else if dragged.moved != 0.0 {
                         self.move_track(deck, dragged.moved);
                     }
-                    let below = ((height - 22.0) / 2.0).clamp(3.0, 6.0);
+                    let badge = (height - 2.0).min(22.0);
+                    let below = ((height - badge) / 2.0).clamp(1.0, 6.0);
                     let corner = corner + egui::vec2(6.0, below);
-                    let letter = egui::Rect::from_min_size(corner, egui::Vec2::splat(22.0));
+                    let letter = egui::Rect::from_min_size(corner, egui::Vec2::splat(badge));
                     style::badge(ui.painter(), letter, deck);
+                    if !has_jogs && self.chosen.contains(&deck) {
+                        let size = egui::vec2(58.0, badge);
+                        let place = letter.right_top() + egui::vec2(6.0, 0.0);
+                        let place = egui::Rect::from_min_size(place, size);
+                        let middle = egui::Layout::left_to_right(egui::Align::Center);
+                        let hint = "on, dragging the waveform of a playing track scratches it";
+                        let mut ui = child(ui, place, middle);
+                        own(&mut ui, deck, |ui| self.show_scratch(ui, deck, hint, size));
+                    }
                 }
             });
             if waveforms.response.contains_pointer() {
@@ -1798,9 +1902,64 @@ impl App {
         });
     }
 
+    /// Below everything else, in all the room that the decks leave.
+    fn show_library(&mut self, ui: &mut egui::Ui, frame: egui::Frame, decks_height: f32) {
+        let height = ui.available_height() - decks_height;
+        let library = egui::Panel::bottom("library")
+            .frame(frame)
+            .exact_size(height)
+            .show(ui, |ui| {
+                let analysis = self.analysis.as_ref();
+                let progress = analysis.map(|batch| (batch.done, batch.total));
+                let loaded = self.decks.each_ref().map(|deck| {
+                    let track = deck.track.as_ref();
+                    track.map(|track| track.path.as_path())
+                });
+                let can_add = self.picking.is_none();
+                let playing = self.going_on();
+                let is_large = self.large_library;
+                match self
+                    .library
+                    .show(ui, can_add, progress, loaded, playing, is_large)
+                {
+                    Some(Request::AddFolder) => self.picking = Some(self.desktop.pick_folder()),
+                    Some(Request::Analyse) => {
+                        let files = self.library.to_analyse();
+                        self.library.analysis_ended =
+                            files.is_empty().then(|| "Nothing left to analyse".into());
+                        if !files.is_empty() {
+                            self.analysis = Some(Batch::start(files));
+                        }
+                    }
+                    Some(Request::StopAnalysing) => self.analysis = None,
+                    Some(Request::NewNight) => self.new_night(),
+                    Some(Request::Resize) => self.large_library = !is_large,
+                    None => {}
+                }
+            });
+        self.accept_dragged_track(ui, library.response.rect);
+    }
+
+    /// The controls of the two chosen decks, with the mixer between them.
+    fn show_decks(&mut self, ui: &mut egui::Ui, frame: impl Fn(i8, i8) -> egui::Frame) {
+        let down = if Self::is_low(ui) { 6 } else { 10 };
+        let [left, right] = self.chosen;
+        egui::Panel::left("left deck")
+            .frame(frame(12, down))
+            .exact_size(DECK_WIDTH)
+            .show(ui, |ui| own(ui, left, |ui| self.deck(ui, left)));
+        egui::Panel::right("right deck")
+            .frame(frame(12, down))
+            .exact_size(DECK_WIDTH)
+            .show(ui, |ui| own(ui, right, |ui| self.deck(ui, right)));
+        egui::CentralPanel::default()
+            .frame(frame(14, down))
+            .show(ui, |ui| self.mixer(ui));
+    }
+
     /// The two decks of a side, to choose one, and what to load on it.
     fn show_choice(&mut self, ui: &mut egui::Ui, deck: DeckId) {
-        let size = egui::vec2((TRANSPORT_WIDTH - 12.0) / 3.0, 28.0);
+        let size = egui::vec2((TRANSPORT_WIDTH - 12.0) / 3.0, ui.available_height());
         let mut chosen = None;
         ui.spacing_mut().item_spacing.x = 6.0;
         for choice in [deck.min(deck.sibling()), deck.max(deck.sibling())] {
@@ -1870,14 +2029,25 @@ impl App {
             style::say(ui, letter, "hidden", &about);
         }
 
-        let column = |top, height| part(transport, TRANSPORT_WIDTH, top, height);
-        self.show_choice(&mut child(ui, column(26.0, 28.0), middle), deck);
-        self.play_and_cue(&mut child(ui, column(64.0, 152.0), centred), deck);
-        self.sync_and_key_lock(&mut child(ui, column(226.0, 28.0), middle), deck);
-        let mut bend = child(ui, column(260.0, 26.0), middle);
+        let is_low = Self::is_low(ui);
+        let rows = if is_low { &LOW_ROWS } else { &ROWS };
+        let column = |(top, height)| part(transport, TRANSPORT_WIDTH, top, height);
+        let beside = if is_low { middle } else { centred };
+        self.show_choice(&mut child(ui, column(rows.choice), middle), deck);
+        self.play_and_cue(&mut child(ui, column(rows.play), beside), deck);
+        self.sync_and_key_lock(&mut child(ui, column(rows.sync), middle), deck);
+        let mut bend = child(ui, column(rows.bend), middle);
         bend.spacing_mut().item_spacing.x = 6.0;
-        let tempo_column = child(ui, part(tempo, tempo::WIDTH, 26.0, 260.0), centred);
-        let range = child(ui, part(area.left(), area.width(), 294.0, 24.0), middle);
+        let tempo_column = child(
+            ui,
+            part(tempo, tempo::WIDTH, rows.tempo.0, rows.tempo.1),
+            centred,
+        );
+        let range = child(
+            ui,
+            part(area.left(), area.width(), rows.range.0, rows.range.1),
+            middle,
+        );
         let bend_keys = [Action::Slower, Action::Faster].map(|action| self.key_name(deck, action));
         let state = &mut self.decks[deck as usize].tempo;
         let size = egui::vec2((TRANSPORT_WIDTH - 6.0) / 2.0, 26.0);
@@ -1930,6 +2100,10 @@ impl App {
             false => ("Play", Icon::Play),
         };
         let can_play = self.can_play(deck);
+        // In a low window they are one beside the other.
+        let is_low = Self::is_low(ui);
+        let (play_size, cue_size) = if is_low { (68.0, 46.0) } else { (86.0, 56.0) };
+        ui.spacing_mut().item_spacing.x = 6.0;
         let play = Button {
             name: format!("{action} {deck:?}"),
             hint: "or the same button of the console",
@@ -1937,13 +2111,15 @@ impl App {
             icon: Some(icon),
             selected: playing,
             enabled: can_play,
-            size: egui::Vec2::splat(86.0),
+            size: egui::Vec2::splat(play_size),
             ..Default::default()
         };
         if play.show_round(ui, colour).clicked() {
             self.handle(Event::Play(deck));
         }
-        ui.add_space(4.0);
+        if !is_low {
+            ui.add_space(4.0);
+        }
         let is_there = self.decks[deck as usize].is_at_cue_point();
         let cue = Button {
             name: format!("Cue point {deck:?}"),
@@ -1952,7 +2128,7 @@ impl App {
             icon: Some(Icon::CuePoint),
             selected: is_there,
             enabled: can_play,
-            size: egui::Vec2::splat(56.0),
+            size: egui::Vec2::splat(cue_size),
             hold: true,
             ..Default::default()
         };
@@ -1980,14 +2156,20 @@ impl App {
     fn mixer(&mut self, ui: &mut egui::Ui) {
         let area = ui.max_rect();
         let [left, right] = self.chosen;
-        let sides = 2.0 * (CHANNEL_WIDTH + VOLUME_WIDTH);
+        let is_low = Self::is_low(ui);
+        let (channel_width, volume_width, jog_gap) = if is_low {
+            (knob::SMALL_WIDTH, LOW_VOLUME_WIDTH, LOW_JOG_GAP)
+        } else {
+            (CHANNEL_WIDTH, VOLUME_WIDTH, JOG_GAPS.0)
+        };
+        let sides = 2.0 * (channel_width + volume_width);
         let mut gap = (area.width() - sides - effects::WIDTH) / 4.0;
         let window = area;
         let mut area = area;
         if Self::has_jogs(ui) {
             // The wheels take the room, and everything else comes closer to the centre.
             let free = area.width() - sides - effects::WIDTH;
-            let size = (free - 6.0 * JOG_GAPS.0) / 2.0;
+            let size = (free - 6.0 * jog_gap) / 2.0;
             let size = size.min(area.height() - JOG_BUTTON.y - JOG_SPACE);
             gap = ((free - 2.0 * size) / 6.0).min(JOG_GAPS.1);
             let width = sides + effects::WIDTH + 4.0 * gap;
@@ -1998,26 +2180,29 @@ impl App {
                 own(ui, deck, |ui| self.show_jog(ui, place, size, deck));
             }
         } else {
-            for deck in DeckId::ALL {
-                self.lose_jog(deck);
-            }
+            self.lose_wheels();
         }
         let column = |left: f32, width: f32| {
             egui::Rect::from_x_y_ranges(left..=left + width, area.y_range())
         };
         let centred = egui::Layout::top_down(egui::Align::Center);
-        let volumes = area.left() + CHANNEL_WIDTH + gap;
-        let effects = volumes + VOLUME_WIDTH + gap;
+        let volumes = area.left() + channel_width + gap;
+        let effects = volumes + volume_width + gap;
         let right_volumes = effects + effects::WIDTH + gap;
         for (deck, knobs, volume) in [
             (left, area.left(), volumes),
-            (right, area.right() - CHANNEL_WIDTH, right_volumes),
+            (right, area.right() - channel_width, right_volumes),
         ] {
-            let mut ui = child(ui, column(knobs, CHANNEL_WIDTH), centred);
-            ui.spacing_mut().item_spacing.y = (area.height() - 5.0 * knob::HEIGHT) / 4.0;
+            let height = if is_low {
+                knob::SMALL_HEIGHT
+            } else {
+                knob::HEIGHT
+            };
+            let mut ui = child(ui, column(knobs, channel_width), centred);
+            ui.spacing_mut().item_spacing.y = (area.height() - 5.0 * height) / 4.0;
             self.channel(&mut ui, deck);
             self.volume(
-                ui.new_child(egui::UiBuilder::new().max_rect(column(volume, VOLUME_WIDTH))),
+                ui.new_child(egui::UiBuilder::new().max_rect(column(volume, volume_width))),
                 deck,
             );
         }
@@ -2031,7 +2216,7 @@ impl App {
     fn show_effects(&mut self, ui: &mut egui::Ui) {
         let decks = self.chosen;
         let decks = decks.map(|deck| (deck, self.decks[deck as usize].in_effects));
-        let touched = self.effects.show(ui, decks);
+        let touched = self.effects.show(ui, decks, Self::is_low(ui));
         self.send_all(touched.commands);
         if let Some(deck) = touched.deck {
             self.send_into_effects(deck, !self.decks[deck as usize].in_effects);
@@ -2045,7 +2230,9 @@ impl App {
 
     fn channel(&mut self, ui: &mut egui::Ui, deck: DeckId) {
         let channel = &mut self.decks[deck as usize].channel;
-        let commands = own(ui, deck, |ui| channel.show_knobs(ui, deck));
+        let commands = own(ui, deck, |ui| {
+            channel.show_knobs(ui, deck, Self::is_low(ui))
+        });
         self.send_all(commands);
     }
 
@@ -2130,8 +2317,9 @@ impl App {
         };
         // The level is on the side of the effects.
         let is_left = deck.side() == 0;
-        let gap = area.width() - fader::THICKNESS - METER_WIDTH - 24.0;
-        let left = area.left() + 12.0;
+        let border = if Self::is_low(&ui) { 4.0 } else { 12.0 };
+        let gap = area.width() - fader::THICKNESS - METER_WIDTH - 2.0 * border;
+        let left = area.left() + border;
         let (fader_left, meter_left) = if is_left {
             (left, left + fader::THICKNESS + gap)
         } else {
@@ -2354,29 +2542,51 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.follow_keyboard(ui);
         self.accept_dropped_files(ui);
+        self.fit_screen(ui);
+        let is_low = Self::is_low(ui);
         let frame = |across: i8, down: i8| {
             let margin = egui::Margin::symmetric(across, down);
             egui::Frame::new().fill(style::PANEL).inner_margin(margin)
         };
-        egui::Panel::top("device")
+        let bar = egui::Panel::top("device")
             .frame(frame(8, 3))
             .show(ui, |ui| self.bar(ui));
+        let messages = bar.response.rect.height() - BAR_HEIGHT - 6.0;
         let sampler_height = if self.shows_sampler {
             sampler::HEIGHT
         } else {
             0.0
         };
-        let others = HEADING_HEIGHT + sampler_height + DECKS_HEIGHT + MIN_LIBRARY_HEIGHT;
-        let room = ui.available_height() - others;
+        let (heading_height, decks_height, library_height) = if is_low {
+            (LOW_HEADING_HEIGHT, LOW_DECKS_HEIGHT, LOW_LIBRARY_HEIGHT)
+        } else {
+            (HEADING_HEIGHT, DECKS_HEIGHT, MIN_LIBRARY_HEIGHT)
+        };
+        // Its button must not change it halfway through.
+        let is_large = self.large_library;
+        let lowest = if is_low {
+            // The messages take their room from here, and not from the library.
+            (LOW_WAVEFORMS_HEIGHT - messages.max(0.0)).max(LOWEST_WAVEFORMS_HEIGHT)
+        } else {
+            MIN_WAVEFORMS_HEIGHT
+        };
+        let room = ui.available_height() - heading_height - sampler_height - decks_height - 8.0;
+        // When not even two tracks would be in sight, the sampler is there instead.
+        let has_library =
+            is_large || !self.shows_sampler || room - lowest >= MIN_LIBRARY_HEIGHT - 2.0;
+        let waveforms_height = if has_library {
+            (room - library_height).clamp(lowest, WAVEFORMS_HEIGHT)
+        } else {
+            room.max(lowest)
+        };
         egui::Panel::top("waveforms")
             .frame(frame(4, 4))
             .show(ui, |ui| {
-                let height = (room - 8.0).clamp(MIN_WAVEFORMS_HEIGHT, WAVEFORMS_HEIGHT);
-                self.waveforms(ui, height);
+                self.waveforms(ui, waveforms_height);
             });
         egui::Panel::top("tracks")
             .frame(frame(0, 0))
-            .exact_size(HEADING_HEIGHT)
+            .exact_size(heading_height)
             .show(ui, |ui| {
                 let area = ui.max_rect();
                 let (left, right) = area.split_left_right_at_fraction(0.5);
@@ -2397,47 +2607,19 @@ impl eframe::App for App {
                     self.sampler_touched(touched);
                 });
         }
-        let library_height = ui.available_height() - DECKS_HEIGHT;
-        let library = egui::Panel::bottom("library")
-            .frame(frame(8, 8))
-            .exact_size(library_height)
-            .show(ui, |ui| {
-                let analysis = self.analysis.as_ref();
-                let progress = analysis.map(|batch| (batch.done, batch.total));
-                let loaded = self.decks.each_ref().map(|deck| {
-                    let track = deck.track.as_ref();
-                    track.map(|track| track.path.as_path())
-                });
-                let can_add = self.picking.is_none();
-                let playing = self.going_on();
-                match self.library.show(ui, can_add, progress, loaded, playing) {
-                    Some(Request::AddFolder) => self.picking = Some(self.desktop.pick_folder()),
-                    Some(Request::Analyse) => {
-                        let files = self.library.to_analyse();
-                        self.library.analysis_ended =
-                            files.is_empty().then(|| "Nothing left to analyse".into());
-                        if !files.is_empty() {
-                            self.analysis = Some(Batch::start(files));
-                        }
-                    }
-                    Some(Request::StopAnalysing) => self.analysis = None,
-                    Some(Request::NewNight) => self.new_night(),
-                    None => {}
-                }
-            });
-        self.accept_dragged_track(ui, library.response.rect);
-        let [left, right] = self.chosen;
-        egui::Panel::left("left deck")
-            .frame(frame(12, 10))
-            .exact_size(DECK_WIDTH)
-            .show(ui, |ui| own(ui, left, |ui| self.deck(ui, left)));
-        egui::Panel::right("right deck")
-            .frame(frame(12, 10))
-            .exact_size(DECK_WIDTH)
-            .show(ui, |ui| own(ui, right, |ui| self.deck(ui, right)));
-        egui::CentralPanel::default()
-            .frame(frame(14, 10))
-            .show(ui, |ui| self.mixer(ui));
+        if has_library {
+            let below = if is_large { 0.0 } else { decks_height };
+            self.show_library(ui, frame(8, if is_low { 5 } else { 8 }), below);
+        }
+        if is_large {
+            self.lose_wheels();
+            // Usually the panels of the decks do it.
+            for deck in self.chosen {
+                self.update_speed(deck);
+            }
+        } else {
+            self.show_decks(ui, frame);
+        }
         if self.shows_preferences {
             self.show_preferences(ui.ctx());
         }

@@ -90,7 +90,7 @@ impl Preferences {
     }
 }
 
-/// Of the window, inside its margins.
+/// Of the window, inside its margins. It is lower where there is no room.
 const SIZE: Vec2 = vec2(660.0, 632.0);
 const ROW_HEIGHT: f32 = 38.0;
 /// Of the names of the choices, before their controls.
@@ -134,8 +134,13 @@ pub fn show(
     let mut asked = Asked::default();
     let frame = egui::Frame::window(&context.global_style()).inner_margin(18.0);
     let id = egui::Id::unique("preferences");
-    // Without a size of its own it would be lower.
-    let area = egui::Modal::default_area(id).default_size(SIZE + frame.total_margin().sum());
+    let room = context.content_rect().height() - frame.total_margin().sum().y - 16.0;
+    let height = SIZE.y.min(room);
+    // Without a size of its own it would be lower. An area keeps its size: with another height
+    // it is another area.
+    let id = id.with(height as u32);
+    let size = vec2(SIZE.x, height);
+    let area = egui::Modal::default_area(id).default_size(size + frame.total_margin().sum());
     let modal = egui::Modal::new(id).area(area).frame(frame);
     let shown = modal.show(context, |ui| {
         ui.set_width(SIZE.x);
@@ -171,7 +176,7 @@ pub fn show(
         });
         ui.add_space(8.0);
         let area = egui::ScrollArea::vertical().auto_shrink(false);
-        let area = area.max_height(SIZE.y - title.y - 8.0);
+        let area = area.max_height(height - title.y - 8.0);
         area.show(ui, |ui| {
             // The bar goes beside, when there is one.
             ui.set_max_width(SIZE.x - 12.0);

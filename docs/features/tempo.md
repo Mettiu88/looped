@@ -22,7 +22,7 @@ Changes the speed of each deck, and pushes or slows down a track for a moment. W
 ### Waveforms
 
 - The large waveforms show time **as it is heard**: a faster track looks shorter, a slower one longer. Push and slow down do not change the scale. Tracks brought to the same tempo have beats at the same distance, and aligned when they are in time.
-- **Dragging a large waveform** moves a paused track with precision, to place a beat under the centre line. It makes no sound. While the deck plays, dragging [scratches](jogs.md#scratching-on-the-waveform) where the window is wide enough for the jog wheels, and otherwise does nothing: push and slow down are there for that.
+- **Dragging a large waveform** moves a paused track with precision, to place a beat under the centre line. It makes no sound. While the deck plays, dragging [scratches](jogs.md#scratching-on-the-waveform) with Scratch on, and with Scratch off does nothing: push and slow down are there for that.
 - Times and the waveform of the whole track do not change: they refer to the track at its original speed.
 
 ## Not included
@@ -43,6 +43,6 @@ The tests are in `crates/looped/tests/e2e/tempo.rs`.
 | TMP-6 | Changing the tempo while playing makes no clicks | `tempo_changes_are_smooth` |
 | TMP-7 | The tempo stays when loading a track and when changing device | `the_tempo_survives_loads_and_devices` |
 | TMP-8 | Two tracks brought to the same tempo have aligned beats in the waveforms, and keep them while playing | `matched_tracks_look_aligned` |
-| TMP-9 | Dragging the large waveform moves a paused track by the same distance, in silence, and does nothing while playing in a window without jog wheels | `dragging_the_waveform_places_a_paused_track` |
+| TMP-9 | Dragging the large waveform moves a paused track by the same distance, in silence, and does nothing while playing with Scratch off | `dragging_the_waveform_places_a_paused_track` |
 
 Engine tests also measure the sound quality: the noise added to pure tones by the interpolation, at several speeds. See [engine](../technical/engine.md#decks).

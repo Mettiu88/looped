@@ -31,7 +31,7 @@ assert!(tone(&app.listen()[0], 220.0) < 0.001);
 | `mouse_down`, `move_mouse`, `mouse_up` at a point `around` a jog wheel. `set_behind`: another window is in front | `knob`: where its mark is |
 | `press_key`, `key_down`, `key_up`, `press_key_with`: with Shift, Ctrl or Alt. `key_at`: on another layout | `move_mouse_over`, then `shows`: the hint of a button |
 | `turn`, `hold_knob`, `hover_knob` | `knob`, `knob_text`: position and text of a knob. `written`: how many things say exactly a text |
-| `resize` | `assert_everything_fits`: nothing is cut or over something else. `colours`: those drawn in the place of a control |
+| `resize`, `set_screen`. `click_there`: with the mouse, where the control is drawn | `assert_everything_fits`: nothing is cut or over something else. `controls`: everything that can be used. `colours`: those drawn in the place of a control |
 | `add_folder`, `search`, `drag_track` | `listed`, `selected`, `source`: what the library shows |
 | `load_with_beats`: waits for the analysis too | `picture`: also the lines of the grid, hot cues and loops |
 | `drop_on`, `choose_file`: sounds for the sampler | `is_enabled`: only full slots can be played |

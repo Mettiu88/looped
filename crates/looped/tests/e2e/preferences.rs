@@ -101,6 +101,8 @@ fn the_window_does_not_stop_the_music() {
     app.click(CLOSE);
     assert!((tone(&heard, HZ[0]) - LEVEL).abs() < 0.002);
     assert_no_clicks(&heard, HZ[0], LEVEL);
+    // In a lower window it scrolls: see `low_windows.rs`.
+    app.resize([1160.0, 940.0]);
     app.assert_window_fits(OPEN);
 }
 

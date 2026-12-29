@@ -20,6 +20,8 @@ use crate::key::Key;
 use crate::style::{self, BUTTON, Button, DIM, EDGE, INK, LIGHTER};
 
 const SOURCES_WIDTH: f32 = 210.0;
+/// Of the button that makes the library large.
+const LARGE: egui::Vec2 = vec2(28.0, 26.0);
 const SOURCE_HEIGHT: f32 = 26.0;
 const ROW_HEIGHT: f32 = 24.0;
 /// Before the title, for the letter of the deck where the track is.
@@ -49,6 +51,8 @@ pub enum Request {
     Analyse,
     StopAnalysing,
     NewNight,
+    /// Make the library large, or no longer.
+    Resize,
 }
 
 /// What was chosen with a right click on a track.
@@ -69,10 +73,14 @@ impl Library {
         analysing: Option<(usize, usize)>,
         loaded: [Option<&Path>; DECKS],
         playing: Option<Playing>,
+        is_large: bool,
     ) -> Option<Request> {
         let mut request = None;
         self.drop_hint = None;
-        ui.horizontal(|ui| {
+        let bar = ui.available_rect_before_wrap();
+        let bar = ui.horizontal(|ui| {
+            // The last button is always in the same place, whatever comes before.
+            ui.set_max_width(bar.width() - LARGE.x - ui.spacing().item_spacing.x);
             self.show_search(ui);
             let matches = Button {
                 selected: self.matches,
@@ -157,6 +165,24 @@ impl Library {
                 ui.add(egui::Label::new(message).truncate());
             }
         });
+        let bar = bar.response.rect.with_max_x(ui.max_rect().right());
+        let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(LARGE, bar);
+        let large = Button {
+            selected: is_large,
+            size: LARGE,
+            ..button(
+                "Large library",
+                "in place of decks and mixer",
+                "",
+                Some(Icon::Taller),
+            )
+        };
+        let layout = egui::Layout::left_to_right(egui::Align::Center);
+        let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(layout));
+        if large.show(&mut corner).clicked() {
+            request = Some(Request::Resize);
+            self.reveal = true;
+        }
         let area = ui.available_rect_before_wrap();
         let (sources, tracks) = area.split_left_right_at_x(area.left() + SOURCES_WIDTH);
         for (rect, focus) in [(sources, Focus::Sources), (tracks, Focus::Tracks)] {

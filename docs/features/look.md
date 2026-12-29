@@ -48,13 +48,13 @@ Greyed buttons cannot be used at that moment. With the mouse over it, every butt
 - **Heading of a deck:** title and artist, time left and BPM in large figures, whole track, pads. Below them, smaller, are the time gone by and the BPM of the track at 0%. A dot marks the time shown on the console: a click on the other one chooses it.
 - **Grid** opens the corrections of the beat grid, which are seldom used: ×2, ÷2, BPM − and +, Beat 1 here, Tap, Reset. They take the place of the modes of the pads, and stay until Grid is pressed again, so that Tap can be used in time.
 - **Mixer:** knobs, volume and level at the sides, effects in the middle, crossfader and headphones below them. From 1400 points of width it comes closer to the centre, and leaves room for the [jog wheels](jogs.md).
-- **Library:** icons for the sources, and the letter of the deck beside the tracks that are loaded.
+- **Library:** a button at its right end makes it [large](low-windows.md#the-large-library), in place of decks and mixer. Icons for the sources, and the letter of the deck beside the tracks that are loaded.
 
-The window opens at 1160 × 1080 points and can be lowered to 940. In a low window with the sampler open, the waveforms get a little lower, so that the library always has at least a track in sight.
+The window opens at 1160 × 1080 points. In a window 940 points high with the sampler open, the waveforms get a little lower, so that the library always has at least a track in sight. Below 940, and down to 640, decks and mixer are lower too: see [low windows](low-windows.md).
 
 ## Not included
 
-Choosing among styles or colours, a light style, moving the panels, covers of the albums, other layouts for larger screens, animations. The disc beside the title is a drawing, not a cover.
+Choosing among styles or colours, a light style, moving the panels or hiding other ones, covers of the albums, other layouts for larger screens, animations. The disc beside the title is a drawing, not a cover.
 
 ## Acceptance criteria
 
@@ -69,4 +69,4 @@ The tests are in `crates/looped/tests/e2e/look.rs`.
 | STY-5 | Levels are green, yellow or red according to how loud they are | `levels_change_colour` |
 | STY-6 | The panel of the grid opens, stays open while Tap is used, and closes | `the_grid_has_its_own_panel` |
 | STY-7 | Loaded tracks are marked in the library with the letter of their deck | `loaded_tracks_are_marked` |
-| STY-8 | At the smallest size, with four tracks and a long title, nothing overlaps or is cut | `everything_fits_in_the_smallest_window` |
+| STY-8 | At 1160 × 940 points, the smallest size with the usual layout, with four tracks and a long title, nothing overlaps or is cut | `everything_fits_in_a_small_window` |

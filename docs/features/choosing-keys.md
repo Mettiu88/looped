@@ -55,4 +55,4 @@ The tests are in `crates/looped/tests/e2e/keyboard.rs`, with those of the shortc
 | CHK-5 | List and hints show what is printed on the chosen key, and the key counts by its place | `chosen_keys_have_their_own_name` |
 | CHK-6 | The keys are found again at the next start, and Restore keys brings back the usual ones | `chosen_keys_are_remembered` |
 | CHK-7 | Settings with wrong or repeated keys leave looped working | `wrong_keys_are_ignored` |
-| CHK-8 | The list fits in the smallest window, and music and console go on while it is open | `the_list_of_keys_does_not_stop_the_music` |
+| CHK-8 | The list fits in a window of 1160 × 940 points, and music and console go on while it is open | `the_list_of_keys_does_not_stop_the_music` |

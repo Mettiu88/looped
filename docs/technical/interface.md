@@ -1,6 +1,6 @@
 # Interface
 
-`main.rs` [answers the installer](updates.md#startup), sets up logging and the window, whose place is [remembered](settings.md), and starts `App` with the real hardware. `app.rs` contains `App`, the only screen, drawn with egui. `style.rs` and `icons.rs` contain its [style](#style). `deck.rs` holds what the window knows about a deck, `tempo.rs` contains the tempo fader with its buttons, `channel.rs` the knobs of a deck in the mixer, `effects.rs` the [effects](#effects), `fader.rs` and `knob.rs` the [faders](#faders) and the [knobs](#knobs) themselves, `jog.rs` the [jog wheels](#jog-wheels), `pickup.rs` the [controls that wait](#controls-that-wait), `meter.rs` draws the level meters, `pads.rs` the [pads](cues-and-loops.md), `sampler.rs` the panel of the [sampler](sampler.md), and `waveform_view.rs` the [waveforms](waveforms.md). The lower part of the window belongs to the [library](library.md): it takes all the height left by the decks, and the window opens at 1160 × 1080 points. The panel of the sampler, when it is open, takes its height from the library. Where less than `MIN_LIBRARY_HEIGHT` would be left, the waveforms get lower. Reading files is described in [loading tracks](loading.md).
+`main.rs` [answers the installer](updates.md#startup), sets up logging and the window, whose place is [remembered](settings.md), and starts `App` with the real hardware. `app.rs` contains `App`, the only screen, drawn with egui. `style.rs` and `icons.rs` contain its [style](#style). `deck.rs` holds what the window knows about a deck, `tempo.rs` contains the tempo fader with its buttons, `channel.rs` the knobs of a deck in the mixer, `effects.rs` the [effects](#effects), `fader.rs` and `knob.rs` the [faders](#faders) and the [knobs](#knobs) themselves, `jog.rs` the [jog wheels](#jog-wheels), `pickup.rs` the [controls that wait](#controls-that-wait), `meter.rs` draws the level meters, `pads.rs` the [pads](cues-and-loops.md), `sampler.rs` the panel of the [sampler](sampler.md), and `waveform_view.rs` the [waveforms](waveforms.md). The lower part of the window belongs to the [library](library.md): it takes all the height left by the decks, and the window opens at 1160 × 1080 points. The panel of the sampler, when it is open, takes its height from the library. Where less than `MIN_LIBRARY_HEIGHT` would be left, the waveforms get lower, and in a [low window](#low-windows) the sampler takes the place of the library. Reading files is described in [loading tracks](loading.md).
 
 ## Style
 
@@ -14,9 +14,18 @@
 
 **Figures** such as BPM, key and time are written digit by digit, each in the same room: in Inter the 1 is narrow, and the numbers would tremble while they change.
 
-**Places.** Heading, decks and mixer have a fixed size and put their parts in rectangles of their own, with `child`. The one thing that depends on the width is whether there are [jog wheels](#jog-wheels).
+**Places.** Heading, decks and mixer have a fixed size and put their parts in rectangles of their own, with `child`. The one thing that depends on the width is whether there are [jog wheels](#jog-wheels), and on the height whether decks and mixer are [low](#low-windows).
 
 The fonts are Inter Regular and SemiBold 4.1, in `crates/looped/fonts` with their licence, the SIL Open Font License, and are part of the program. After them come those of egui, for the characters they do not have.
+
+## Low windows
+
+Below `LOW_WINDOW` points of height `App::is_low` is true, and heading, decks and mixer have a second set of sizes: `LOW_ROWS` for the parts of a deck, small knobs, narrower volumes. The controls are the same, drawn by the same code, so there is nothing to keep in agreement.
+
+- `App::ui` shares out the height: heading and decks have theirs, then come the least of the waveforms, the library up to five tracks, the waveforms up to their most, and the library again. Messages take theirs from the waveforms.
+- **Large library:** `show_decks` is not called. The panels of the decks also send the speed to the engine at every redraw, so without them `ui` does it. The button is read once for each redraw: its panel is drawn before the decks.
+- **First opening:** the height of the screen is known only once the window is there. `App::fit_screen` compares them once, and leaves 80 points for title bar and taskbar.
+- An area of egui remembers its size, so the window of the preferences has another `Id` for each height.
 
 ## State
 
@@ -92,7 +101,7 @@ Without channels 3-4, Cue buttons and headphone knobs are disabled but keep thei
 - **Scratching** sends `Hold` when the wheel is taken and let go, and `Drag` at every redraw in between, also with no movement, so that the engine knows how long each one took. The waveform does the same.
 - **Pushing** is that of the console: `App::nudge` serves both.
 - **Backspin:** a wheel of the console goes on sending steps when it is let go, the mouse does not. `Jog::spin` does it in its place, slowing down by 2.3 times the original speed each second, as measured on the console.
-- **Letting go:** `Jog::grip` says what the mouse holds. The console, a change of deck, another window in front and a narrower window take it away, and the mouse has to press again.
+- **Letting go:** `Jog::grip` says what the mouse holds. The console, a change of deck, another window in front and a narrower window take it away, and the mouse has to press again. A narrower window does not take away the waveform, which can be scratched without wheels too.
 
 While a wheel is held or spins, the window is redrawn at every refresh, also with the track paused.
 
@@ -112,7 +121,7 @@ A deck can exceed 0 dB, for example with the gain up: the segments above 80% are
 
 - `App` receives its `Backend`, `Desktop`, `Midi`, `Disk` and `Updates` from outside, so tests can use fake ones.
 - Every control has a unique accessible name: tests find controls by it, and fail if one is missing. That is why it is "Play A" and "Play B", even if only an icon is shown. What is drawn by hand says what it is with `style::say`. Texts shown under the mouse can be found too, even without the mouse.
-- Controls must fit in the smallest window, 1160 × 940 points: a test looks for anything that is cut or over something else.
+- Controls must fit in the smallest window, 1160 × 640 points, and in one of 940, where the layout changes: tests look for anything that is cut or over something else.
 - Text uses only characters in Inter or in egui's bundled fonts. Others depend on the system, and the tests fail on them.
 - States are never shown by colour alone.
 

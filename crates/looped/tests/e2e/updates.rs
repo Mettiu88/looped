@@ -49,6 +49,11 @@ fn a_new_version_is_announced() {
     app.click(OPEN);
     app.click(CLOSE);
     assert!(!app.shows("is available") && app.shows("Update to 9.8.7"));
+    app.click(OPEN);
+    assert!(app.is_enabled(INSTALL));
+    app.click(CLOSE);
+    // In a lower window the preferences scroll.
+    app.resize([1160.0, 940.0]);
     app.assert_window_fits(OPEN);
     assert!(app.is_enabled(INSTALL));
 }

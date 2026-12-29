@@ -1,7 +1,6 @@
 //! Acceptance criteria in `docs/features/look.md`.
 
 use eframe::egui::Color32;
-use looped::app::MIN_WINDOW_SIZE;
 use looped::style::{DECKS as COLOURS, GREEN, RED, YELLOW};
 
 use crate::files::{new_path, song_file, tone_file};
@@ -243,9 +242,12 @@ fn loaded_tracks_are_marked() {
     assert!(!app.shows("On deck B"));
 }
 
+/// The lowest one where nothing is made lower. For the others see `low_windows.rs`.
+const SMALL_WINDOW: [f32; 2] = [1160.0, 940.0];
+
 /// STY-8
 #[test]
-fn everything_fits_in_the_smallest_window() {
+fn everything_fits_in_a_small_window() {
     let folder = new_path("long");
     std::fs::create_dir_all(&*folder).unwrap();
     let song = song_file(44_100, 120.0, 0.25);
@@ -254,7 +256,7 @@ fn everything_fits_in_the_smallest_window() {
     // With the longest messages: no console, and no headphones.
     for device in [CONSOLE, MONITOR] {
         let mut app = TestApp::start(&[device]);
-        app.resize(MIN_WINDOW_SIZE);
+        app.resize(SMALL_WINDOW);
         app.assert_everything_fits();
         for deck in DECKS {
             choose(&mut app, deck);

@@ -328,7 +328,8 @@ fn dragging_the_waveform_places_a_paused_track() {
     app.update();
     assert!(app.shows("0:00") && app.is_enabled("Play A"));
 
-    // Playing, nothing happens.
+    // Playing, nothing happens, unless it can be scratched.
+    app.click("Scratch A");
     app.double_click("Tempo A");
     app.click("Play A");
     app.play_along(1.0);

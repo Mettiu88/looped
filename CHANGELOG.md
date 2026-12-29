@@ -5,7 +5,9 @@ What changes for who uses looped. Versions follow [Semantic Versioning](https://
 ## Unreleased
 
 - Keyboard shortcuts for decks, crossfader and library. Buttons say their key under the mouse, and the preferences turn off those of decks and crossfader, or change their keys.
-- Jog wheels in the window, to scratch, push and place a track with the mouse. They need a window at least 1400 points wide. A playing track can be scratched on its large waveform too.
+- Jog wheels in the window, to scratch, push and place a track with the mouse. They need a window at least 1400 points wide. A playing track can be scratched on its large waveform too, in a window of any size.
+- The window fits on laptops: it can be as low as 640 points, with every control in sight.
+- A button in the bar of the library makes it large, in place of decks and mixer.
 - The small level beside the name of a deck, which is that of the other deck of its side, says whose it is, and is shown only when that deck has a track.
 
 ## 0.1.0 - 2026-12-29

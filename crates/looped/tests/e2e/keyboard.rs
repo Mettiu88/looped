@@ -6,7 +6,6 @@ use rusqlite::Connection;
 use crate::files::{new_path, song_file, tone_file};
 use crate::scratch::pitch;
 use crate::support::{CONSOLE, MONITOR, SAMPLE_RATE, TestApp, assert_no_clicks, peak, tone};
-use looped::app::MIN_WINDOW_SIZE;
 use looped::library::Places;
 
 const HZ: [f32; 2] = [440.0, 1_000.0];
@@ -570,7 +569,7 @@ fn wrong_keys_are_ignored() {
 #[test]
 fn the_list_of_keys_does_not_stop_the_music() {
     let mut app = TestApp::start_with_console(&[]);
-    app.resize(MIN_WINDOW_SIZE);
+    app.resize([1160.0, 940.0]);
     app.console(&[[0xBE, 0x23, 127], [0xBF, 0x08, 0]]);
     app.load("A", &tone_file(HZ[0]));
     app.click("Play A");
