@@ -55,10 +55,10 @@ Each deck has a row of eight pads, and above it their five modes: Hot Cue, Auto 
 
 | On the console | What it does |
 |---|---|
-| Pads in Hot Cue mode | The eight hot cues; with Shift they delete |
+| Pads in Hot Cue mode, the button Cue of the pads | The eight hot cues; with Shift they delete |
 | Pads in Auto Loop mode | The eight lengths; with Shift they roll |
 | Pads in Cue Loop mode, a long press of Auto Loop | The eight saved loops; with Shift they delete |
-| Pads in Beat Jump mode, Shift and Hot Cue | Jump back by 1, 2, 4, 8 on the first row, forward on the second |
+| Pads in Beat Jump mode, Shift and the button Cue of the pads | Jump back by 1, 2, 4, 8 on the first row, forward on the second |
 | Loop button | Loops 4 beats, or leaves the loop |
 | Loop 1/2 and x2 | Halve and double the loop; with Shift they are In and Out |
 

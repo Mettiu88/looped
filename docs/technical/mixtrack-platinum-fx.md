@@ -20,8 +20,8 @@ Numbers are hexadecimal; `n` is 0 for deck A and 1 for deck B, then 2 for C and 
 | Gain, high, mid, low, filter, volume | `Bn 16`, `17`, `18`, `19`, `1A`, `1C` |
 | Browse knob: turn, press, press with Shift | `BF 00` (relative), `9F 07`, `9F 06` |
 | Pads 1-8, the same with Shift | `9m 14` to `1B`, `9m 1C` to `23` |
-| Pad modes: Hot Cue, Auto Loop, Fader Cuts, Sampler | `9m 00`, `9m 0D`, `9m 07`, `9m 0B` |
-| Shift and Hot Cue (from Mixxx) | `9m 02` |
+| Pad modes, as printed: Cue, Auto Loop, Fader Cuts, Sample | `9m 00`, `9m 0D`, `9m 07`, `9m 0B` |
+| Shift and the Cue of the pads | `9m 02` |
 | Loop, Loop 1/2, Loop x2 | `9m 40`, `9m 34`, `9m 35` |
 | Loop 1/2 and x2 with Shift | `9m 36`, `9m 37` |
 | Load A, Load B; with decks 3 and 4 | `9F 02`, `9F 03`; `9F 04`, `9F 05` |
