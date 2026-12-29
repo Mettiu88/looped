@@ -367,3 +367,30 @@ fn two_decks_are_as_simple_as_before() {
     // The panels do not move.
     assert!(app.is_left_of("Play A", "Play D"));
 }
+
+/// DCK-10
+#[test]
+fn the_level_of_a_hidden_deck_says_whose_it_is() {
+    let mut app = TestApp::start_with_console(&[]);
+    app.load("A", &tone_file(300.0));
+    app.click("Play A");
+    app.play_along(0.2);
+    assert!(app.shows("Level A") && !app.shows("Level C"));
+    for hidden in DECKS {
+        assert!(!app.shows(&format!("Deck {hidden} is out of sight")));
+    }
+
+    choose(&mut app, "C");
+    app.play_along(0.2);
+    assert!(app.is_beside("Deck A is out of sight", "Deck C"));
+    assert!(app.is_left_of("Deck A is out of sight", "Level A"));
+    let blue = looped::style::DECKS[0];
+    assert!(app.colours("Deck A is out of sight").contains(&blue));
+    // The one that plays is A, and C is silent.
+    assert!(app.meter("Level A").is_some());
+    assert_eq!(app.meter("Level C"), None);
+
+    choose(&mut app, "A");
+    assert!(!app.shows("Deck C is out of sight"));
+    assert!(!app.shows("Deck A is out of sight"));
+}

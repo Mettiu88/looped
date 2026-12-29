@@ -24,7 +24,7 @@ Volume, gain, equaliser, filter and tempo of the console are one set for two dec
 
 - The panels below the waveforms show the chosen deck of each side.
 - At the top there are two waveforms. When C or D has a track there are four, each half as high, in the order A, C, B, D, with their letter.
-- The mixer shows the two chosen decks. The level meters of the hidden ones are beside the buttons that choose them, so that nothing plays unseen.
+- The mixer shows the two chosen decks. When a hidden one has a track, its level is above the buttons that choose it, beside its letter in its colour, so that nothing plays unseen.
 - A track dropped or loaded goes to the chosen deck of that side.
 
 ### Mixer and SYNC
@@ -50,3 +50,4 @@ Choosing the side of the crossfader for each deck, four faders visible at once, 
 | DCK-7 | SYNC follows the deck it should, with any combination playing | `sync_chooses_the_right_deck` |
 | DCK-8 | Buttons held during a change are released | `nothing_stays_pressed_after_a_change` |
 | DCK-9 | With C and D empty, the window has two waveforms, and shows C and D only in the buttons to choose them | `two_decks_are_as_simple_as_before` |
+| DCK-10 | The level of a hidden deck is shown with its letter and colour, and only if it has a track | `the_level_of_a_hidden_deck_says_whose_it_is` |

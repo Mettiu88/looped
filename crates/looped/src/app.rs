@@ -1688,7 +1688,8 @@ impl App {
         let middle = egui::Layout::left_to_right(egui::Align::Center);
         let centred = egui::Layout::top_down(egui::Align::Center);
 
-        // Its name, and the level of the hidden deck of this side.
+        // Its name, and the level of the hidden deck of this side with its letter, or it would
+        // seem that of this one.
         let name = egui::RichText::new(format!("Deck {deck:?}"));
         let name = name.font(style::bold(13.0));
         let title = part(area.left(), area.width(), 0.0, 18.0);
@@ -1696,10 +1697,18 @@ impl App {
         let ui = &mut ui;
         let mut line = child(ui, title, middle);
         line.colored_label(style::deck_colour(deck), name);
-        let meter = &self.deck_meters[deck.sibling() as usize];
-        let size = egui::vec2(108.0, 6.0);
-        let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(size, title);
-        meter.show(&mut child(ui, place, middle), size, Way::Right, false);
+        let hidden = deck.sibling();
+        if self.decks[hidden as usize].track.is_some() {
+            let size = egui::vec2(90.0, 6.0);
+            let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(size, title);
+            let meter = &self.deck_meters[hidden as usize];
+            meter.show(&mut child(ui, place, middle), size, Way::Right, false);
+            let centre = place.left_center() - egui::vec2(13.0, 0.0);
+            let letter = egui::Rect::from_center_size(centre, egui::Vec2::splat(16.0));
+            style::badge(ui.painter(), letter, hidden);
+            let about = format!("Deck {hidden:?} is out of sight");
+            style::say(ui, letter, "hidden", &about);
+        }
 
         let column = |top, height| part(transport, TRANSPORT_WIDTH, top, height);
         self.show_choice(&mut child(ui, column(26.0, 28.0), middle), deck);

@@ -2,6 +2,10 @@
 
 What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- The small level beside the name of a deck, which is that of the other deck of its side, says whose it is, and is shown only when that deck has a track.
+
 ## 0.1.0 - 2026-12-29
 
 The first version.
