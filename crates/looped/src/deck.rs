@@ -7,6 +7,7 @@ use looped_engine::{Command, DeckId, Track};
 
 use crate::beats::{Found, Grid, Search, Taps, TrackBeats};
 use crate::channel::Channel;
+use crate::jog::Jog;
 use crate::key::{Key, TrackKey};
 use crate::loader::{LONGEST_TRACK, LoadedTrack, Loading};
 use crate::pads::{ActiveLoop, Mode};
@@ -78,6 +79,8 @@ pub struct Deck {
     pub travelling: f64,
     /// What is being held to hear the track from a point. On release it goes back there.
     pub preview: Option<Held>,
+    /// The wheel in the window.
+    pub jog: Jog,
     /// Whether Cue is held in the window.
     pub cue_button: bool,
     /// The speed the engine was last told.
@@ -118,6 +121,7 @@ impl Default for Deck {
             loop_in: None,
             roll_pad: None,
             window_pad: None,
+            jog: Jog::default(),
             pressed_pads: [false; SLOTS],
             pad_mode: Mode::default(),
             mode_held: None,

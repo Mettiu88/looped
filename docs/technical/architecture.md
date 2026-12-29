@@ -66,7 +66,7 @@ Every feature of the engine is therefore made of commands and state.
 
 Messages from the console are handled by the thread of the window. With a queue of its own to the engine, the console would change things that the window does not know about, and the state of each control would live in two places. The price is a wait of 3-4 ms on average, about a tenth of the delay of the sound card.
 
-**Wheel and crossfader are the exception.** While a wheel is turned a step arrives every 3 ms, and what is heard is the time between one step and the next: taken in irregular groups by the window, they would make the pitch of a scratch tremble. They go from the MIDI thread straight to the engine. The window receives them too, to show them, but does not send them again. There is one queue for both senders, because with two the order between them is lost, and an old position of the crossfader could cover a newer one.
+**Wheel and crossfader are the exception.** While a wheel is turned a step arrives every 3 ms, and what is heard is the time between one step and the next: taken in irregular groups by the window, they would make the pitch of a scratch tremble. They go from the MIDI thread straight to the engine. The window receives them too, to show them, but does not send them again. There is one queue for both senders, because with two the order between them is lost, and an old position of the crossfader could cover a newer one. The [jog wheels of the window](interface.md#jog-wheels) cannot do the same: the mouse is only read at each redraw.
 
 ## Audio choices
 

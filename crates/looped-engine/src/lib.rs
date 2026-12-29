@@ -104,6 +104,9 @@ pub enum Command {
     /// The wheel was turned by some seconds of track, backwards if negative. Nothing happens
     /// without a hand, unless it has just let go of a wheel that is still turning.
     Turn(DeckId, f64),
+    /// The same with the mouse, at each redraw of the window: how far, even if nowhere, and in
+    /// how many seconds.
+    Drag(DeckId, f64, f32),
     /// Multiplies the level of the deck. From 0 to 40.
     SetGain(DeckId, f32),
     /// Multiplies the level of a band. From 0 to 2.
@@ -246,6 +249,10 @@ impl Engine {
             }
             Command::SetKeyLock(deck, on) => self.decks[deck as usize].set_key_lock(on),
             Command::Hold(deck, held) => self.decks[deck as usize].hold(held),
+            Command::Drag(deck, seconds, time) if seconds.is_finite() && time.is_finite() => {
+                let time = f64::from(time.clamp(0.0, 0.1));
+                self.decks[deck as usize].drag(seconds, time);
+            }
             Command::Turn(deck, seconds) if seconds.is_finite() => {
                 self.decks[deck as usize].turn(seconds);
             }

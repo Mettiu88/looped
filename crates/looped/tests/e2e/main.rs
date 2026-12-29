@@ -7,6 +7,7 @@ mod cues_and_loops;
 mod decks;
 mod effects;
 mod files;
+mod jogs;
 mod key_and_loudness;
 mod key_lock;
 mod library;

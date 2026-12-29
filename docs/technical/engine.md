@@ -30,6 +30,7 @@ A new engine has empty decks, volumes at full, crossfader in the centre, **maste
 | `Move(deck, seconds)` | A distance, backwards if negative. Nothing happens if it leads out of the track |
 | `Hold(deck, held)` | A hand on the platter, or not any more |
 | `Turn(deck, seconds)` | How far the wheel went. Ignored without a hand |
+| `Drag(deck, seconds, time)` | How far the mouse went, and in how many seconds, 0.1 at most. The same |
 | `SetLoop(deck, start, end)` | In seconds, at least 20 ms apart |
 | `LeaveLoop(deck)`, `LeaveRoll(deck)` | From where the deck is, or from where it would be without the loop |
 | `SetPlaying(deck, playing)` | |
@@ -52,7 +53,7 @@ A new engine has empty decks, volumes at full, crossfader in the centre, **maste
 | `SetHeadphones(volume)` | 0 to 1 |
 | `LoadSample`, `PlaySample`, `StopSample`, `TrySample`, `SetSampleVolume`, `SetSamplerVolume`, `SetSamplerCue` | See [sampler](sampler.md#in-the-engine) |
 
-Commands set a value, they never toggle or add: sending one twice does no harm. `Align` too: the second time the beats are already together. The exceptions are `Move` and `Turn`, which must be exact whatever the delay on the way, and `PlaySample`, which starts again from the beginning. Values out of range are brought back into range, and those that are not numbers are ignored.
+Commands set a value, they never toggle or add: sending one twice does no harm. `Align` too: the second time the beats are already together. The exceptions are `Move`, `Turn` and `Drag`, which must be exact whatever the delay on the way, and `PlaySample`, which starts again from the beginning. Values out of range are brought back into range, and those that are not numbers are ignored.
 
 ## Signal path
 
@@ -129,6 +130,7 @@ Every method leaves a trace. Long notes very close to each other, below 200 Hz, 
 `Hand` (`hand.rs`) knows where the wheel has brought the track, and at each frame says how far the track goes to get there. It behaves like a spring that never goes past its target, so the track ends up exactly where the steps say, and nothing is lost on the way.
 
 - **Steps** arrive in groups, one for each block: each group is spread over 10 ms. The spring adds 12 to 15 ms of delay. A stiffer one would let the single steps be heard as a tremble.
+- **The mouse** is read once for each redraw, too seldom for that: at 60 Hz the pitch of a steady movement would go up and down by 10%, and spreading each movement over a longer time only trades it for delay. So `Drag` says how long a movement took, and `Movements` plays them one after the other, each at its own speed, beginning 12 ms late. Commands only arrive between two blocks, and in that time the next one is there. A steady movement then has a steady pitch, within 0.1%. Movements that pile up beyond 60 ms are hurried.
 - **Touching** brakes the track without ever sending it back. Below a tenth of the original speed the sound fades, and still it is silent.
 - **At the ends** the wheel slips: turning back, the track comes back at once.
 - **Loops and the end of the track** do not stop a hand. Jumps move the track and the point where the hand is, together.

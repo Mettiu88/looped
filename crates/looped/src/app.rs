@@ -21,6 +21,7 @@ use crate::desktop::Desktop;
 use crate::effects::{self, Effects};
 use crate::fader::{self, Colours, Fader};
 use crate::icons::{self, Icon};
+use crate::jog::{self, Grip};
 use crate::key::{self, Key, TrackKey};
 use crate::knob::{self, Knob};
 use crate::library::{Dragged, Library, Places, Playing, Record, Request};
@@ -77,6 +78,11 @@ const PUSH_STEP: f64 = 0.0001;
 /// The same for a wheel turned with Shift, playing or not: 30 seconds for each turn.
 const TRAVEL_STEP: f64 = 0.03;
 const DECK_WIDTH: f32 = 216.0;
+/// Below a jog wheel, and the space between them.
+const JOG_BUTTON: egui::Vec2 = egui::vec2(84.0, 26.0);
+const JOG_SPACE: f32 = 6.0;
+/// Around the parts of the mixer when there are wheels, at least and at most.
+const JOG_GAPS: (f32, f32) = (9.0, 16.0);
 /// Of the buttons of a deck, beside its tempo.
 const TRANSPORT_WIDTH: f32 = 120.0;
 /// Below this level, from 0 to 1, the audience does not notice a deck.
@@ -98,11 +104,15 @@ pub struct App {
     console_checked: f64,
     /// Time of the window and of the computer at the last call of `logic`.
     last_update: (f64, Instant),
+    /// Seconds between the last two.
+    elapsed: f64,
     connections: Connections,
     output: Option<Output>,
     /// Below the output, to be dropped after it: closing the output ends a recording.
     recorder: Recorder,
     decks: [Deck; DECKS],
+    /// Whether the mouse holds their large waveforms.
+    waveform_held: [bool; DECKS],
     /// The deck that the controls of each side are for, in the window and on the console.
     chosen: [DeckId; 2],
     crossfader: f32,
@@ -215,10 +225,12 @@ impl App {
             console_error: None,
             console_checked: 0.0,
             last_update: (0.0, Instant::now()),
+            elapsed: 0.0,
             connections: Connections::new(settings.card.clone()),
             output: None,
             recorder: Recorder::new(disk),
             decks: Default::default(),
+            waveform_held: Default::default(),
             chosen: [
                 if second(0) { DeckId::C } else { DeckId::A },
                 if second(1) { DeckId::D } else { DeckId::B },
@@ -362,6 +374,7 @@ impl App {
         state.window_pad = None;
         state.cue_button = false;
         state.scrub = None;
+        state.jog.lose();
         state.tempo.release();
         if let Some(held) = state.preview {
             self.end_preview(deck, held);
@@ -474,7 +487,8 @@ impl App {
             Some(Use::Travel(deck, steps)) => {
                 self.decks[deck as usize].travelling += f64::from(steps) * TRAVEL_STEP;
             }
-            // The engine knows already.
+            // The engine knows already. The console takes the track from the mouse.
+            Some(Use::Hold(deck, true)) => self.decks[deck as usize].jog.lose(),
             Some(Use::Hold(..) | Use::Scratch(..)) | None => {}
         }
         match event {
@@ -579,15 +593,134 @@ impl App {
 
     /// The edge of the wheel was turned.
     fn push(&mut self, deck: DeckId, steps: i32) {
+        let steps = f64::from(steps);
+        self.nudge(deck, steps * PUSH_STEP, steps * hands::STEP);
+    }
+
+    /// Moves a playing track by going faster or slower for a moment, or a paused one in silence.
+    /// In seconds.
+    fn nudge(&mut self, deck: DeckId, playing: f64, paused: f64) {
         if self.is_scratching(deck) {
             // Nobody holds the wheel, but it is still carrying the track.
             return;
         }
         let state = &mut self.decks[deck as usize];
         if state.playing {
-            state.tempo.jog(f64::from(steps) * PUSH_STEP);
+            state.tempo.jog(playing);
         } else if state.track.is_some() {
-            self.move_track(deck, f64::from(steps) * hands::STEP);
+            self.move_track(deck, paused);
+        }
+    }
+
+    /// Whether the window is wide enough for the jog wheels.
+    fn has_jogs(ui: &egui::Ui) -> bool {
+        ui.ctx().content_rect().width() >= jog::MIN_WINDOW_WIDTH
+    }
+
+    /// Follows the wheels that nobody holds, or that nobody can hold any more.
+    fn update_jogs(&mut self, is_in_front: bool) {
+        for deck in DeckId::ALL {
+            if !is_in_front {
+                self.lose_jog(deck);
+            }
+            // When the track has gone on by itself, there is nothing left to carry along.
+            if !self.is_scratching(deck) && self.decks[deck as usize].jog.grip.is_none() {
+                self.decks[deck as usize].jog.lose();
+            }
+            if let Some(moved) = self.decks[deck as usize].jog.spin(self.elapsed) {
+                self.drag(deck, moved);
+            }
+        }
+    }
+
+    fn lose_jog(&mut self, deck: DeckId) {
+        let jog = &mut self.decks[deck as usize].jog;
+        let grip = jog.grip;
+        jog.lose();
+        if matches!(grip, Some(Grip::Scratch | Grip::Waveform)) {
+            self.send(Command::Hold(deck, false));
+        }
+    }
+
+    /// Moves a track held with the mouse by some seconds.
+    fn drag(&mut self, deck: DeckId, seconds: f64) {
+        self.send(Command::Drag(deck, seconds, self.elapsed as f32));
+    }
+
+    /// The mouse holds a track, moves it by some seconds and lets it go, on its wheel or on its
+    /// waveform.
+    fn scratch(&mut self, deck: DeckId, grip: Grip, held: bool, moved: f64) {
+        if self.decks[deck as usize].jog.grip != Some(grip) {
+            return;
+        }
+        self.drag(deck, moved);
+        let state = &mut self.decks[deck as usize];
+        // The hand may stop and let go within a redraw: that is no reason to forget its speed.
+        if held || moved != 0.0 {
+            state.jog.measure(moved, self.elapsed);
+        }
+        if !held {
+            let own = if state.playing {
+                state.tempo.speed()
+            } else {
+                0.0
+            };
+            state.jog.let_go(own);
+            self.send(Command::Hold(deck, false));
+        }
+    }
+
+    /// Takes a track with the mouse to scratch it, unless a hand on the console has it.
+    fn take(&mut self, deck: DeckId, grip: Grip) {
+        if !self.wheels.is_held(deck) {
+            self.decks[deck as usize].jog.take(grip);
+            self.send(Command::Hold(deck, true));
+        }
+    }
+
+    /// The jog wheel of a deck, with its button below.
+    fn show_jog(&mut self, ui: &mut egui::Ui, area: egui::Rect, size: f32, deck: DeckId) {
+        let place = egui::Vec2::new(size, size + JOG_BUTTON.y + JOG_SPACE);
+        let place = egui::Align2::CENTER_CENTER.align_size_within_rect(place, area);
+        let (wheel, below) = place.split_top_bottom_at_y(place.top() + size);
+        let state = &mut self.decks[deck as usize];
+        let position = state.track.is_some().then(|| state.shown_position());
+        let touched = state.jog.show(ui, wheel, deck, position);
+        let can_scratch = self.hands.can_scratch(deck);
+        if touched.pressed {
+            if can_scratch {
+                self.take(deck, Grip::Scratch);
+            } else {
+                self.decks[deck as usize].jog.take(Grip::Push);
+            }
+        }
+        self.scratch(deck, Grip::Scratch, touched.held, touched.turns * jog::TURN);
+        if self.decks[deck as usize].jog.grip == Some(Grip::Push) {
+            let turns = touched.turns;
+            if turns != 0.0 {
+                self.nudge(deck, turns * jog::PUSH, turns * jog::TURN);
+            }
+            if !touched.held {
+                self.decks[deck as usize].jog.lose();
+            }
+        }
+        if touched.notches != 0 {
+            let moved = f64::from(touched.notches) * jog::NOTCH;
+            self.nudge(deck, moved, moved);
+        }
+
+        let button = Button {
+            name: format!("Scratch {deck:?}"),
+            hint: "on, the wheel scratches; off, it pushes",
+            text: "Scratch",
+            selected: can_scratch,
+            size: JOG_BUTTON,
+            ..Default::default()
+        };
+        let place = egui::Align2::CENTER_BOTTOM.align_size_within_rect(JOG_BUTTON, below);
+        let middle = egui::Layout::left_to_right(egui::Align::Center);
+        if button.show(&mut child(ui, place, middle)).clicked() {
+            self.handle(Event::ScratchMode(deck));
         }
     }
 
@@ -1574,6 +1707,7 @@ impl App {
     /// The tracks around the point being played, one above the other: two, or four if the other
     /// decks are used.
     fn waveforms(&mut self, ui: &mut egui::Ui, height: f32) {
+        let has_jogs = Self::has_jogs(ui);
         let is_used = |deck: DeckId| self.decks[deck as usize].track.is_some();
         let has_four = is_used(DeckId::C) || is_used(DeckId::D);
         let shown = WAVEFORMS
@@ -1587,9 +1721,16 @@ impl App {
             let waveforms = ui.vertical(|ui| {
                 for deck in shown {
                     let corner = ui.cursor().min;
-                    let state = &mut self.decks[deck as usize];
+                    let state = &self.decks[deck as usize];
+                    let is_held = state.jog.grip == Some(Grip::Waveform);
+                    // A paused track is placed, in silence.
+                    let can_scratch = is_held
+                        || state.playing
+                            && has_jogs
+                            && self.chosen.contains(&deck)
+                            && self.hands.can_scratch(deck);
                     let position = state.shown_position();
-                    let moved = waveform_view::scrolling(
+                    let dragged = waveform_view::scrolling(
                         ui,
                         &format!("Waveform {deck:?}"),
                         size,
@@ -1599,10 +1740,17 @@ impl App {
                         // The time scale is that of what is heard: at a higher tempo more of
                         // the track goes by. Push and slow down do not change it.
                         self.zoom.seconds() * state.tempo.speed(),
-                        state.track.is_some() && !state.playing,
+                        state.track.is_some() && (!state.playing || can_scratch),
                     );
-                    if let Some(moved) = moved {
-                        self.move_track(deck, moved);
+                    let is_new = dragged.held && !self.waveform_held[deck as usize];
+                    self.waveform_held[deck as usize] = dragged.held;
+                    if can_scratch {
+                        if is_new {
+                            self.take(deck, Grip::Waveform);
+                        }
+                        self.scratch(deck, Grip::Waveform, dragged.held, dragged.moved);
+                    } else if dragged.moved != 0.0 {
+                        self.move_track(deck, dragged.moved);
                     }
                     let below = ((height - 22.0) / 2.0).clamp(3.0, 6.0);
                     let corner = corner + egui::vec2(6.0, below);
@@ -1817,7 +1965,27 @@ impl App {
         let area = ui.max_rect();
         let [left, right] = self.chosen;
         let sides = 2.0 * (CHANNEL_WIDTH + VOLUME_WIDTH);
-        let gap = (area.width() - sides - effects::WIDTH) / 4.0;
+        let mut gap = (area.width() - sides - effects::WIDTH) / 4.0;
+        let window = area;
+        let mut area = area;
+        if Self::has_jogs(ui) {
+            // The wheels take the room, and everything else comes closer to the centre.
+            let free = area.width() - sides - effects::WIDTH;
+            let size = (free - 6.0 * JOG_GAPS.0) / 2.0;
+            let size = size.min(area.height() - JOG_BUTTON.y - JOG_SPACE);
+            gap = ((free - 2.0 * size) / 6.0).min(JOG_GAPS.1);
+            let width = sides + effects::WIDTH + 4.0 * gap;
+            area = egui::Rect::from_center_size(area.center(), egui::vec2(width, area.height()));
+            let left_side = window.with_max_x(area.left() - gap);
+            let right_side = window.with_min_x(area.right() + gap);
+            for (deck, place) in [(left, left_side), (right, right_side)] {
+                own(ui, deck, |ui| self.show_jog(ui, place, size, deck));
+            }
+        } else {
+            for deck in DeckId::ALL {
+                self.lose_jog(deck);
+            }
+        }
         let column = |left: f32, width: f32| {
             egui::Rect::from_x_y_ranges(left..=left + width, area.y_range())
         };
@@ -2112,6 +2280,8 @@ impl eframe::App for App {
         };
 
         self.time += elapsed;
+        self.elapsed = elapsed;
+        self.update_jogs(context.input(|input| input.focused));
         self.update_connections(elapsed);
         self.update_decks(elapsed);
         self.update_levels(elapsed as f32);
@@ -2130,7 +2300,8 @@ impl eframe::App for App {
         // Waveforms scroll at every refresh of the screen. Without them, smooth while
         // something moves, otherwise often enough to keep the status current.
         let is_playing = self.decks.iter().any(|deck| deck.playing);
-        if is_playing && !is_hidden {
+        let is_turning = self.decks.iter().any(|deck| deck.jog.is_moving());
+        if (is_playing || is_turning) && !is_hidden {
             context.request_repaint();
             return;
         }

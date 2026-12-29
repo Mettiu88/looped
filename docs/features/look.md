@@ -47,14 +47,14 @@ Greyed buttons cannot be used at that moment. With the mouse over it, every butt
 - **Top bar:** sound card, console, master with its level, sampler, quantise, recording. A green light says that the console works, another one that the sound does. While recording, the time is on the red button. Errors and warnings appear below the bar, only when there are any.
 - **Heading of a deck:** title and artist, time left and BPM in large figures, whole track, pads. Below them, smaller, are the time gone by and the BPM of the track at 0%. A dot marks the time shown on the console: a click on the other one chooses it.
 - **Grid** opens the corrections of the beat grid, which are seldom used: ×2, ÷2, BPM − and +, Beat 1 here, Tap, Reset. They take the place of the modes of the pads, and stay until Grid is pressed again, so that Tap can be used in time.
-- **Mixer:** knobs, volume and level at the sides, effects in the middle, crossfader and headphones below them.
+- **Mixer:** knobs, volume and level at the sides, effects in the middle, crossfader and headphones below them. From 1400 points of width it comes closer to the centre, and leaves room for the [jog wheels](jogs.md).
 - **Library:** icons for the sources, and the letter of the deck beside the tracks that are loaded.
 
 The window opens at 1160 × 1080 points and can be lowered to 940. In a low window with the sampler open, the waveforms get a little lower, so that the library always has at least a track in sight.
 
 ## Not included
 
-Choosing among styles or colours, a light style, moving the panels, covers of the albums, a different layout for larger screens, animations. The disc beside the title is a drawing, not a cover.
+Choosing among styles or colours, a light style, moving the panels, covers of the albums, other layouts for larger screens, animations. The disc beside the title is a drawing, not a cover.
 
 ## Acceptance criteria
 

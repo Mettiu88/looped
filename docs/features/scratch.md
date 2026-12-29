@@ -2,7 +2,7 @@
 
 ## What it does
 
-With a hand on the platter the track is held as if it were a record: it stops, goes back and forth, and is heard doing so. The edge of the wheel still pushes and slows down, and Shift with the wheel goes quickly through the track.
+With a hand on the platter the track is held as if it were a record: it stops, goes back and forth, and is heard doing so. The edge of the wheel still pushes and slows down, and Shift with the wheel goes quickly through the track. This sheet is about the console: with the mouse there are the [jog wheels in the window](jogs.md).
 
 ## Behaviour
 
@@ -41,7 +41,7 @@ The delay of the sound card remains, and is most of the total: see [console](../
 
 ## Not included
 
-Scratching with the mouse, slip mode (the track going on silently under the scratch), slow start and stop like a turntable, scratching the sampler, ASIO.
+Slip mode (the track going on silently under the scratch), slow start and stop like a turntable, scratching the sampler, ASIO.
 
 ## Acceptance criteria
 

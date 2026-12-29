@@ -6,7 +6,7 @@ The rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md). Hardware sits behind 
 |---|---|---|---|
 | Unit | Next to the code, in `mod tests` | Logic of a single part | Every commit |
 | End-to-end | `crates/looped/tests/e2e/`, one file per feature | From the click to the samples sent to the device | Every commit |
-| Device | `crates/looped/tests/device.rs` | The real sound card, mixing four decks with key lock and every effect, a loop, a scratch and all the samples, while recording, master and headphones closed, for 5 minutes | By hand, after changes to the audio output |
+| Device | `crates/looped/tests/device.rs` | The real sound card, mixing four decks with key lock and every effect, a loop, a scratch with console and mouse together and all the samples, while recording, master and headphones closed, for 5 minutes | By hand, after changes to the audio output |
 | Manual | [List of checks](releasing.md#manual-checks) | Sound, feel, real console | Before a release |
 
 ## End-to-end tests
@@ -28,6 +28,7 @@ assert!(tone(&app.listen()[0], 220.0) < 0.001);
 | `set_devices`, `set_broken`, `unplug`, `report_dropout` | `playing_on`: device in use |
 | `open`: starts with what is remembered in a folder. `sleep`: the computer sleeps | `is_selected`: whether a button is lit |
 | `click_fader`, `double_click` | `tempo`: value of the fader |
+| `mouse_down`, `move_mouse`, `mouse_up` at a point `around` a jog wheel. `set_behind`: another window is in front | `knob`: where its mark is |
 | `turn`, `hold_knob`, `hover_knob` | `knob`, `knob_text`: position and text of a knob. `written`: how many things say exactly a text |
 | `resize` | `assert_everything_fits`: nothing is cut or over something else. `colours`: those drawn in the place of a control |
 | `add_folder`, `search`, `drag_track` | `listed`, `selected`, `source`: what the library shows |

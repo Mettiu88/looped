@@ -972,6 +972,38 @@ impl TestApp {
         rect.left_center() + egui::vec2(rect.width() * along, 0.0)
     }
 
+    /// A point of something round, at some turns clockwise from its top and at a distance from
+    /// its centre, which is 1 on its edge.
+    pub fn around(&self, name: &str, turns: f64, far: f32) -> Pos2 {
+        let rect = self.window.get_by_label(name).rect();
+        let (sin, cos) = (turns * std::f64::consts::TAU).sin_cos();
+        rect.center() + egui::vec2(sin as f32, -cos as f32) * rect.width() / 2.0 * far
+    }
+
+    /// Moves the mouse to a point, and draws the window once.
+    pub fn move_mouse(&mut self, point: Pos2) {
+        self.window.hover_at(point);
+        self.window.step();
+    }
+
+    /// Presses the button of the mouse at a point.
+    pub fn mouse_down(&mut self, point: Pos2) {
+        self.window.hover_at(point);
+        self.window.drag_at(point);
+        self.window.step();
+    }
+
+    pub fn mouse_up(&mut self, point: Pos2) {
+        self.window.drop_at(point);
+        self.window.step();
+    }
+
+    /// Whether another window is in front.
+    pub fn set_behind(&mut self, behind: bool) {
+        self.window.input_mut().focused = !behind;
+        self.update();
+    }
+
     /// Turns the mouse wheel, away from the user if positive.
     pub fn turn_wheel(&mut self, notches: f32) {
         self.window.event(egui::Event::MouseWheel {

@@ -41,6 +41,11 @@ impl Wheels {
         self.shift.contains(&true)
     }
 
+    /// Whether a hand is on the platter of a deck.
+    pub fn is_held(&self, deck: DeckId) -> bool {
+        self.held[deck as usize]
+    }
+
     /// `scratch` tells whether a deck can be scratched.
     pub fn take(&mut self, event: &Event, scratch: impl Fn(DeckId) -> bool) -> Option<Use> {
         let shift = self.is_shift_held();

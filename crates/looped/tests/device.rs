@@ -56,11 +56,18 @@ fn device_runs_without_dropouts() {
 
     let (start, audio_start) = (Instant::now(), output.seconds());
     let mut last = (start, audio_start);
+    let mut dragged = start;
     let mut longest_stall = Duration::ZERO;
     while start.elapsed() < Duration::from_secs(300) {
         std::thread::sleep(Duration::from_millis(1));
         let speed = (start.elapsed().as_secs_f64() * 15.0).sin() * 2.0;
         output.send(Command::Turn(DeckId::B, speed * 0.001));
+        // The mouse too, as often as the window is redrawn.
+        let elapsed = dragged.elapsed().as_secs_f64();
+        if elapsed >= 1.0 / 60.0 {
+            dragged = Instant::now();
+            output.send(Command::Drag(DeckId::B, speed * elapsed, elapsed as f32));
+        }
         let audio = output.seconds();
         if audio != last.1 {
             longest_stall = longest_stall.max(last.0.elapsed());

@@ -11,6 +11,7 @@ pub mod desktop;
 mod effects;
 mod fader;
 mod icons;
+mod jog;
 mod key;
 mod knob;
 pub mod library;

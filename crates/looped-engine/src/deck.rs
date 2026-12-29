@@ -326,9 +326,18 @@ impl Deck {
     /// The wheel was turned by some seconds of track. It only matters under a hand, or until
     /// it slows down after it.
     pub fn turn(&mut self, seconds: f64) {
+        self.move_hand(seconds, Hand::turn);
+    }
+
+    /// The mouse has moved the track by some seconds, in some time.
+    pub fn drag(&mut self, seconds: f64, time: f64) {
+        self.move_hand(seconds, |hand, frames| hand.drag(frames, time));
+    }
+
+    fn move_hand(&mut self, seconds: f64, how: impl FnOnce(&mut Hand, f64)) {
         let rate = self.track.as_ref().map(|track| track.sample_rate());
         if let (Some(hand), Some(rate)) = (&mut self.hand, rate) {
-            hand.turn(seconds * f64::from(rate));
+            how(hand, seconds * f64::from(rate));
         }
     }
 

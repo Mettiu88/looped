@@ -147,7 +147,15 @@ fn cue_mark(painter: &Painter, rect: Rect, x: f32) {
 /// The part of the track around the position, which stays in the centre. `seconds` are those
 /// of the track across the whole width.
 ///
-/// If it can be dragged, returns how far the hand has moved the track, in seconds.
+/// What the mouse does to a scrolling waveform that can be dragged.
+#[derive(Default)]
+pub struct Dragged {
+    pub held: bool,
+    /// How far the hand has moved the track, in seconds.
+    pub moved: f64,
+}
+
+/// Returns nothing if it cannot be dragged.
 #[expect(
     clippy::too_many_arguments,
     reason = "each one is a different thing to draw"
@@ -161,7 +169,7 @@ pub fn scrolling(
     grid: Option<Grid>,
     seconds: f64,
     draggable: bool,
-) -> Option<f64> {
+) -> Dragged {
     let (rect, mut response) = ui.allocate_exact_size(size, Sense::hover());
     if draggable {
         response = response
@@ -198,7 +206,10 @@ pub fn scrolling(
     );
     // Dragging to the left goes forward.
     let moved = f64::from(-response.drag_delta().x / rect.width()) * seconds;
-    (response.dragged() && moved != 0.0).then_some(moved)
+    Dragged {
+        held: draggable && response.is_pointer_button_down_on(),
+        moved: if response.dragged() { moved } else { 0.0 },
+    }
 }
 
 /// The whole track. Clicking or dragging gives the point under the pointer, in seconds.

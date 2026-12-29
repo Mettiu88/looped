@@ -14,7 +14,7 @@ What each feature does, its limits, and the criteria that its tests check.
 | [Tempo](features/tempo.md) | [Ready-made sounds](features/ready-made-sounds.md) | | [Look of the window](features/look.md) |
 | [BPM, beat grid and SYNC](features/beat-grid.md) | [Scratch](features/scratch.md) | | [Settings and reconnection](features/settings.md) |
 | [Hot cues and loops](features/cues-and-loops.md) | [Recording](features/recording.md) | | [Preferences](features/preferences.md) |
-| [Waveforms](features/waveforms.md) | | | [Installer and updates](features/updates.md) |
+| [Waveforms](features/waveforms.md) | [Jog wheels in the window](features/jogs.md) | | [Installer and updates](features/updates.md) |
 | [Four decks](features/four-decks.md) | | | |
 
 A new feature starts from [the template](features/_template.md).
