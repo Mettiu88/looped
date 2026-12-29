@@ -2,6 +2,10 @@
 
 What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.1.0-beta.2 - 2026-12-29
+
+The same program as 0.1.0-beta.1, to try an update from one version to the next.
+
 ## 0.1.0-beta.1 - 2026-12-28
 
 A trial of the first version.
