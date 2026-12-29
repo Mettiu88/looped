@@ -10,7 +10,7 @@
 
 Get `LoopedDJ-win-Setup.exe` from the [latest release](https://github.com/Mettiu88/looped/releases) and open it. It installs for your user only, without asking for an administrator. You need Windows 10 or 11, 64 bit; it is tested on Windows 11.
 
-**Windows will warn you**, because the installer is not signed yet: press **More info**, then **Run anyway**. If you prefer, [build it yourself](#build-it).
+**Windows may warn you**, because the installer is not signed yet. If it does, press **More info**, then **Run anyway**. If you prefer, [build it yourself](#build-it).
 
 When a new version comes out looped tells you, and installs it only when you press the button. Removing looped leaves your library and your recordings where they are.
 

@@ -108,9 +108,9 @@ export const Home = () => (
       <p>looped is young. Mix with it for a few evenings before you take it to a night in public.</p>
       <Download />
       <div className="warning">
-        <h3>Windows will show a warning</h3>
+        <h3>Windows may show a warning</h3>
         <p>
-          The installer is not signed yet, so Windows does not know who made it. Press <b>More info</b>, then{' '}
+          The installer is not signed yet, so Windows may say that it does not know who made it. In that case press <b>More info</b>, then{' '}
           <b>Run anyway</b>. If you prefer, <a href={`${REPOSITORY}#build-it`}>build it from the source</a>.
         </p>
       </div>
