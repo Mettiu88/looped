@@ -548,15 +548,23 @@ impl Library {
                 }
             }
             Focus::Tracks if !self.shown.is_empty() => {
-                let steps = steps * (1 + in_a_row / 2).min(FASTEST_BROWSING);
-                let row = self
-                    .selected_row()
-                    .map_or(0, |row| moved(row, steps, 0..=self.shown.len() - 1));
-                self.selected = Some(self.shown_track(row).path.clone());
-                self.reveal = true;
+                self.step(steps * (1 + in_a_row / 2).min(FASTEST_BROWSING));
             }
             _ => {}
         }
+    }
+
+    /// Goes down by some tracks, or up if negative.
+    pub fn step(&mut self, steps: i32) {
+        self.focus = Focus::Tracks;
+        if self.shown.is_empty() {
+            return;
+        }
+        let row = self
+            .selected_row()
+            .map_or(0, |row| moved(row, steps, 0..=self.shown.len() - 1));
+        self.selected = Some(self.shown_track(row).path.clone());
+        self.reveal = true;
     }
 
     /// The browse knob was pressed: goes from the sources to the tracks and back.

@@ -17,6 +17,8 @@ pub struct Preferences {
     pub sharp_crossfader: bool,
     /// Nothing can be loaded on a deck that the audience hears.
     pub protect_playing: bool,
+    /// The keyboard works on the decks and on the crossfader.
+    pub shortcuts: bool,
     /// Folder of the recordings. None for the usual one.
     pub recordings: Option<String>,
     /// A track counts as played once the audience has heard it for as many seconds.
@@ -34,6 +36,7 @@ impl Default for Preferences {
         Self {
             sharp_crossfader: false,
             protect_playing: false,
+            shortcuts: true,
             recordings: None,
             played_after: 30,
             night_ends: 6,
@@ -83,7 +86,7 @@ impl Preferences {
 }
 
 /// Of the window, inside its margins.
-const SIZE: Vec2 = vec2(660.0, 590.0);
+const SIZE: Vec2 = vec2(660.0, 632.0);
 const ROW_HEIGHT: f32 = 38.0;
 /// Of the names of the choices, before their controls.
 const NAMES_WIDTH: f32 = 240.0;
@@ -281,6 +284,24 @@ fn mixing(ui: &mut egui::Ui, chosen: &mut Preferences, folder: &Path, can_ask: b
         }
     }) {
         *protect = false;
+    }
+
+    let shortcuts = &mut chosen.shortcuts;
+    let (name, hint) = ("Keyboard shortcuts", "For decks and crossfader");
+    if row(ui, name, hint, !*shortcuts, |ui| {
+        let button = Button {
+            name: "Shortcuts".into(),
+            hint: "the keys work on the decks and on the crossfader",
+            text: if *shortcuts { "On" } else { "Off" },
+            selected: *shortcuts,
+            size: CONTROL,
+            ..Default::default()
+        };
+        if button.show(ui).clicked() {
+            *shortcuts = !*shortcuts;
+        }
+    }) {
+        *shortcuts = true;
     }
 
     let mut asks = false;

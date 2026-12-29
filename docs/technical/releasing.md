@@ -22,6 +22,7 @@ What tests cannot verify: sound, feel, a real console. Use a sound card with fou
 | Mix ten tracks from the console, with headphones | No clicks or gaps, the headphones play only what is cued |
 | Scratch on a deck, with the sharp crossfader too | The sound follows the hand without delay |
 | Scratch with the mouse, on the jog wheel and on the waveform, in a window as wide as the screen | It sounds smooth, and follows the hand |
+| Cut with Z and X while scratching with the mouse, with the sharp crossfader | The cuts are clean and in time with the fingers |
 | Key lock on, tempo at ±8% | The key stays, voices and drums are clean |
 | Move every knob, pad and fader | Each does what is written on it, and the lights agree |
 | Unplug the console during a track, plug it in again | The window says so, and it works again by itself |

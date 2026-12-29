@@ -264,8 +264,22 @@ impl Library {
         self.drop_hint.as_deref()
     }
 
+    /// Whether the user is writing what to look for.
+    pub fn is_searching(&self, ui: &egui::Ui) -> bool {
+        ui.memory(|memory| memory.has_focus(search_id()))
+    }
+
+    pub fn start_searching(&self, ui: &egui::Ui) {
+        ui.memory_mut(|memory| memory.request_focus(search_id()));
+    }
+
+    pub fn stop_searching(&self, ui: &egui::Ui) {
+        ui.memory_mut(|memory| memory.surrender_focus(search_id()));
+    }
+
     fn show_search(&mut self, ui: &mut egui::Ui) {
         let field = egui::TextEdit::singleline(&mut self.search)
+            .id(search_id())
             .hint_text("Search")
             .margin(egui::Margin {
                 left: 28,
@@ -548,6 +562,10 @@ fn button<'a>(name: &str, hint: &'a str, text: &'a str, icon: Option<Icon>) -> B
 fn stay_open(button: &egui::Response) -> egui::Popup<'_> {
     let close = egui::PopupCloseBehavior::CloseOnClickOutside;
     egui::Popup::menu(button).close_behavior(close)
+}
+
+fn search_id() -> egui::Id {
+    egui::Id::unique("search")
 }
 
 fn name_field(ui: &mut egui::Ui, name: &mut String) {

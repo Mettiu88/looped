@@ -18,7 +18,7 @@ Mixes two decks with play, volumes and a crossfader. What the decks play is desc
 
 ## Not included
 
-Keyboard shortcuts, remembering the volumes between sessions, other volume curves.
+Remembering the volumes between sessions, other volume curves.
 
 ## Acceptance criteria
 

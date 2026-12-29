@@ -2,6 +2,7 @@
 
 mod connections;
 mod cues;
+mod keys;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use crate::fader::{self, Colours, Fader};
 use crate::icons::{self, Icon};
 use crate::jog::{self, Grip};
 use crate::key::{self, Key, TrackKey};
+use crate::keyboard::{Action, Keyboard};
 use crate::knob::{self, Knob};
 use crate::library::{Dragged, Library, Places, Playing, Record, Request};
 use crate::meter::{Meter, Way};
@@ -98,6 +100,7 @@ pub struct App {
     console: Option<Console>,
     hands: Arc<Hands>,
     wheels: Wheels,
+    keyboard: Keyboard,
     /// Why the console does not work, if it is there.
     console_error: Option<String>,
     /// Seconds since the last check of the console.
@@ -222,6 +225,7 @@ impl App {
             console: None,
             hands: Arc::default(),
             wheels: Wheels::default(),
+            keyboard: Keyboard::default(),
             console_error: None,
             console_checked: 0.0,
             last_update: (0.0, Instant::now()),
@@ -388,6 +392,7 @@ impl App {
             return;
         }
         self.release(previous);
+        self.keyboard.held.retain(|held| held.deck != previous);
         let pair = [deck as usize, previous as usize];
         if let Ok([state, previous]) = self.decks.get_disjoint_mut(pair) {
             state.take_controls(previous);
@@ -565,10 +570,12 @@ impl App {
             Event::Crossfader(position) => {
                 // The engine knows already. An older position must not cover a newer one.
                 self.before_cut = None;
+                self.keyboard.end_cuts();
                 self.crossfader = position;
             }
             Event::Cut(position) => {
-                self.before_cut.get_or_insert(self.crossfader);
+                let before = self.keyboard.end_cuts().unwrap_or(self.crossfader);
+                self.before_cut.get_or_insert(before);
                 self.crossfader = position;
             }
             Event::Master(volume) => {
@@ -1551,7 +1558,8 @@ impl App {
         } else if self.decks[deck as usize].shows_grid {
             self.grid(&mut line, deck);
         } else {
-            for event in self.decks[deck as usize].show_modes(&mut line, deck) {
+            let key = self.key_name(deck, Action::Loop);
+            for event in self.decks[deck as usize].show_modes(&mut line, deck, key) {
                 self.handle(event);
             }
         }
@@ -1574,6 +1582,7 @@ impl App {
             &mut child(ui, row(118.0, 34.0), middle),
             deck,
             &self.sampler,
+            self.preferences.shortcuts,
         );
         for event in touched.events {
             self.handle(event);
@@ -1866,9 +1875,10 @@ impl App {
         bend.spacing_mut().item_spacing.x = 6.0;
         let tempo_column = child(ui, part(tempo, tempo::WIDTH, 26.0, 260.0), centred);
         let range = child(ui, part(area.left(), area.width(), 294.0, 24.0), middle);
+        let bend_keys = [Action::Slower, Action::Faster].map(|action| self.key_name(deck, action));
         let state = &mut self.decks[deck as usize].tempo;
         let size = egui::vec2((TRANSPORT_WIDTH - 6.0) / 2.0, 26.0);
-        state.show_bend(&mut bend, deck, size);
+        state.show_bend(&mut bend, deck, size, bend_keys);
         for (mut ui, show) in [
             (
                 tempo_column,
@@ -1886,6 +1896,7 @@ impl App {
         let sync = Button {
             name: format!("Sync {deck:?}"),
             hint: "takes the tempo and the beats of the other deck",
+            key: self.key_name(deck, Action::Sync),
             icon: Some(Icon::Sync),
             text: "SYNC",
             enabled: self.can_sync(deck),
@@ -1919,6 +1930,7 @@ impl App {
         let play = Button {
             name: format!("{action} {deck:?}"),
             hint: "or the same button of the console",
+            key: self.key_name(deck, Action::Play),
             icon: Some(icon),
             selected: playing,
             enabled: can_play,
@@ -1933,6 +1945,7 @@ impl App {
         let cue = Button {
             name: format!("Cue point {deck:?}"),
             hint: "goes back there, or plays from there while held",
+            key: self.key_name(deck, Action::Cue),
             icon: Some(Icon::CuePoint),
             selected: is_there,
             enabled: can_play,
@@ -2051,7 +2064,12 @@ impl App {
             crossfader.show(ui, &mut self.crossfader, -1.0..=1.0)
         });
         if moved.inner.changed() {
+            self.keyboard.end_cuts();
             self.send(Command::SetCrossfader(self.crossfader));
+        }
+        if self.preferences.shortcuts {
+            let hint = "Crossfader: to an end while a key is held [Z or N, X or M]";
+            moved.inner.on_hover_text(hint);
         }
 
         let has_headphones = self.has_headphones();
@@ -2281,7 +2299,11 @@ impl eframe::App for App {
 
         self.time += elapsed;
         self.elapsed = elapsed;
-        self.update_jogs(context.input(|input| input.focused));
+        let is_in_front = context.input(|input| input.focused);
+        if !is_in_front {
+            self.release_keyboard();
+        }
+        self.update_jogs(is_in_front);
         self.update_connections(elapsed);
         self.update_decks(elapsed);
         self.update_levels(elapsed as f32);
@@ -2319,6 +2341,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.follow_keyboard(ui);
         self.accept_dropped_files(ui);
         let frame = |across: i8, down: i8| {
             let margin = egui::Margin::symmetric(across, down);

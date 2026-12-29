@@ -10,6 +10,7 @@ mod files;
 mod jogs;
 mod key_and_loudness;
 mod key_lock;
+mod keyboard;
 mod library;
 mod look;
 mod mixer;

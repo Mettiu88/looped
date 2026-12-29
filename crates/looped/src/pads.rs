@@ -6,12 +6,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Event;
 use crate::deck::Deck;
+use crate::keyboard::{self, Action};
 use crate::points::{COLOURS, Colour, Kind, SLOTS};
 use crate::sampler::Sampler;
 use crate::style::{Button, TIGHT};
 
 /// Beats of the automatic loops.
 pub const LENGTHS: [f64; SLOTS] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0];
+/// How many pads have a key. With Shift it is for as many others.
+pub const PAD_KEYS: usize = SLOTS / 2;
 /// Of a pad, in a second.
 const BLINKS: f64 = 2.0;
 /// Beats of the jumps.
@@ -146,19 +149,36 @@ impl Deck {
     }
 
     /// The eight pads, one beside the other in the whole width.
-    pub fn show_pads(&mut self, ui: &mut egui::Ui, deck: DeckId, sampler: &Sampler) -> Touched {
+    /// `keys` tells whether they can be pressed with the keyboard too.
+    pub fn show_pads(
+        &mut self,
+        ui: &mut egui::Ui,
+        deck: DeckId,
+        sampler: &Sampler,
+        keys: bool,
+    ) -> Touched {
         let mut touched = Touched::default();
         ui.spacing_mut().item_spacing.x = 4.0;
         let space = ui.spacing().item_spacing.x * (SLOTS - 1) as f32;
         let size = vec2((ui.available_width() - space) / SLOTS as f32, 34.0);
         for slot in 0..SLOTS {
-            self.show_pad(ui, deck, slot, size, sampler, &mut touched);
+            let response = self.show_pad(ui, deck, slot, size, sampler, &mut touched);
+            if keys {
+                let key = keyboard::name(deck, Action::Pad(slot % PAD_KEYS));
+                let shift = if slot < PAD_KEYS { "" } else { "Shift+" };
+                response.on_hover_text(format!("Pad {} [{shift}{key}]", slot + 1));
+            }
         }
         touched
     }
 
     /// The modes of the pads, and the buttons of the loop.
-    pub fn show_modes(&mut self, ui: &mut egui::Ui, deck: DeckId) -> Vec<Event> {
+    pub fn show_modes(
+        &mut self,
+        ui: &mut egui::Ui,
+        deck: DeckId,
+        loop_key: &'static str,
+    ) -> Vec<Event> {
         let mut events = Vec::new();
         let button = |name: &str, hint, text, enabled, selected| Button {
             name: format!("{name} {deck:?}"),
@@ -224,10 +244,11 @@ impl Deck {
                 Event::DoubleLoop(deck),
             ),
         ] {
-            if button(name, hint, text, enabled, selected)
-                .show(ui)
-                .clicked()
-            {
+            let mut button = button(name, hint, text, enabled, selected);
+            if name == "Loop" {
+                button.key = loop_key;
+            }
+            if button.show(ui).clicked() {
                 events.push(event);
             }
         }
@@ -260,7 +281,7 @@ impl Deck {
         size: egui::Vec2,
         sampler: &Sampler,
         touched: &mut Touched,
-    ) {
+    ) -> egui::Response {
         let kind = self.pad_mode.kind();
         let point = kind.and_then(|kind| self.points.get(kind, slot));
         let mut text = RichText::new(self.pad_text(slot, sampler));
@@ -318,6 +339,7 @@ impl Deck {
                 touched.points_changed |= self.edit_point(ui, kind, slot);
             });
         }
+        response
     }
 
     /// Name, colour and a button to delete. Returns whether something has changed.

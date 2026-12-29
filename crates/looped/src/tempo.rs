@@ -261,12 +261,22 @@ impl Tempo {
     }
 
     /// The buttons that act while they are held.
-    pub fn show_bend(&mut self, ui: &mut egui::Ui, deck: DeckId, size: egui::Vec2) {
+    pub fn show_bend(
+        &mut self,
+        ui: &mut egui::Ui,
+        deck: DeckId,
+        size: egui::Vec2,
+        [slower, faster]: [&'static str; 2],
+    ) {
         self.bend = 0;
-        for (name, icon, bend) in [("Slow down", Icon::Slower, -1), ("Push", Icon::Faster, 1)] {
+        for (name, icon, bend, key) in [
+            ("Slow down", Icon::Slower, -1, slower),
+            ("Push", Icon::Faster, 1, faster),
+        ] {
             let button = Button {
                 name: format!("{name} {deck:?}"),
                 hint: "for as long as it is held",
+                key,
                 icon: Some(icon),
                 size,
                 hold: true,

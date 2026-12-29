@@ -27,7 +27,7 @@ Changes the speed of each deck, and pushes or slows down a track for a moment. W
 
 ## Not included
 
-Sound while dragging a paused track, spinning down like a turntable, reverse, keyboard shortcuts.
+Sound while dragging a paused track, spinning down like a turntable, reverse.
 
 ## Acceptance criteria
 

@@ -29,6 +29,7 @@ assert!(tone(&app.listen()[0], 220.0) < 0.001);
 | `open`: starts with what is remembered in a folder. `sleep`: the computer sleeps | `is_selected`: whether a button is lit |
 | `click_fader`, `double_click` | `tempo`: value of the fader |
 | `mouse_down`, `move_mouse`, `mouse_up` at a point `around` a jog wheel. `set_behind`: another window is in front | `knob`: where its mark is |
+| `press_key`, `key_down`, `key_up`, `press_key_with`: with Shift, Ctrl or Alt. `key_at`: on another layout | `move_mouse_over`, then `shows`: the hint of a button |
 | `turn`, `hold_knob`, `hover_knob` | `knob`, `knob_text`: position and text of a knob. `written`: how many things say exactly a text |
 | `resize` | `assert_everything_fits`: nothing is cut or over something else. `colours`: those drawn in the place of a control |
 | `add_folder`, `search`, `drag_track` | `listed`, `selected`, `source`: what the library shows |

@@ -7,6 +7,7 @@ export default {
   loops: 'Cues and loops',
   effects: 'Effects and sampler',
   recording: 'Recording',
+  keyboard: 'Keyboard',
   console: 'Mixtrack Platinum FX',
   help: 'When something is wrong'
 }

@@ -32,7 +32,7 @@ When a new version comes out looped tells you, and installs it only when you pre
 - **Matches the tempo by hand:** a fader for each deck, with a range of ±8%, ±16% or ±50% and steps as small as 0.01%, plus two buttons to push a track or slow it down for a moment. With **key lock** the pitch stays the same.
 - **Mixes:** gain, three-band equaliser, filter and volume for each deck, crossfader, and a limiter that keeps the output from distorting.
 - **Has six effects:** high pass, low pass, flanger, echo, reverb and phaser, in time with the track. Echo and reverb die away by themselves when a deck leaves them.
-- **Scratches:** a hand on the jog wheel holds the track like a record, backspins included. In a wide window there are jog wheels for the mouse too.
+- **Scratches:** a hand on the jog wheel holds the track like a record, backspins included. In a wide window there are jog wheels for the mouse too, with keys to cut the sound.
 - **Works from the console:** play, cue, jog wheels, tempo, equaliser, faders, pads, lights and screens of the Mixtrack Platinum FX. Tracks are chosen and loaded from there too.
 - **Records the mix:** what the audience hears, in a WAV file.
 - **Starts again from where you were:** tracks on their decks, sound card, effects, library. If a cable comes loose and is put back within 30 seconds, the music goes on by itself.

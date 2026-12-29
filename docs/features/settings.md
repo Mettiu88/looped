@@ -52,7 +52,7 @@ A recording is saved up to the point of the interruption. If the decks go on by 
 
 ## Not included
 
-More than one profile, keyboard shortcuts, choosing the outputs of the card, remembering volumes and equaliser, finding again tracks that were moved, copying the settings to another computer.
+More than one profile, choosing the outputs of the card, remembering volumes and equaliser, finding again tracks that were moved, copying the settings to another computer.
 
 ## Acceptance criteria
 

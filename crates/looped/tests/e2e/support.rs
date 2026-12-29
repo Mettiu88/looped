@@ -705,6 +705,53 @@ impl TestApp {
         chosen.expect("no source").accesskit_node().label().unwrap()
     }
 
+    pub fn press_key_with(&mut self, modifiers: egui::Modifiers, key: egui::Key) {
+        self.window.key_press_modifiers(modifiers, key);
+        self.update();
+    }
+
+    pub fn key_down(&mut self, key: egui::Key) {
+        self.window.key_down(key);
+        self.update();
+    }
+
+    pub fn key_down_with(&mut self, modifiers: egui::Modifiers, key: egui::Key) {
+        self.window.key_down_modifiers(modifiers, key);
+        self.update();
+    }
+
+    pub fn key_up(&mut self, key: egui::Key) {
+        self.window.key_up(key);
+        self.update();
+    }
+
+    /// Presses a key that says something and is where another one usually is.
+    pub fn key_at(&mut self, key: egui::Key, place: egui::Key) {
+        for pressed in [true, false] {
+            self.window.event(egui::Event::Key {
+                key,
+                physical_key: Some(place),
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        self.update();
+    }
+
+    /// Writes where the user is writing.
+    pub fn write_text(&mut self, text: &str) {
+        self.window.event(egui::Event::Text(text.into()));
+        self.update();
+    }
+
+    /// Waits over something until its hint appears.
+    pub fn move_mouse_over(&mut self, label: &str) {
+        let point = self.window.get_by_label(label).rect().center();
+        self.window.hover_at(point);
+        self.wait_seconds(1);
+    }
+
     pub fn search(&mut self, text: &str) {
         let field = self.window.get_by_role_and_label(Role::TextInput, "Search");
         field.focus();

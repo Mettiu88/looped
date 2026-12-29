@@ -13,6 +13,7 @@ mod fader;
 mod icons;
 mod jog;
 mod key;
+mod keyboard;
 mod knob;
 pub mod library;
 pub mod loader;

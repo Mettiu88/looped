@@ -124,6 +124,8 @@ pub struct Button<'a> {
     pub name: String,
     /// What it does, after its name.
     pub hint: &'a str,
+    /// The key that does the same, if there is one.
+    pub key: &'static str,
     pub icon: Option<Icon>,
     pub text: &'a str,
     pub selected: bool,
@@ -141,6 +143,7 @@ impl Default for Button<'_> {
         Self {
             name: String::new(),
             hint: "",
+            key: "",
             icon: None,
             text: "",
             selected: false,
@@ -229,7 +232,10 @@ impl Button<'_> {
         response
             .widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.selected, &self.name));
         // Never only the name, or it could not be told from the button itself.
-        let hint = format!("{}: {}", self.name, self.hint);
+        let mut hint = format!("{}: {}", self.name, self.hint);
+        if !self.key.is_empty() {
+            hint += &format!(" [{}]", self.key);
+        }
         response.on_hover_text(&hint).on_disabled_hover_text(&hint)
     }
 }

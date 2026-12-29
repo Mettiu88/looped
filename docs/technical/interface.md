@@ -73,6 +73,16 @@ egui has no knobs, so `Knob` draws its own. It goes from one end to the other in
 
 Without channels 3-4, Cue buttons and headphone knobs are disabled but keep their state, and work again when a suitable device is opened.
 
+## Keyboard
+
+`keyboard.rs` has the table of the keys, with what each one does, and remembers those that are held. `app/keys.rs` turns them into the same `Event`s as the console, so a key, a button and the console cannot do different things. It runs at the beginning of `ui`, before anything is drawn, and not in `logic`, which is also called while the window is hidden and would see the same keys again.
+
+- egui gives the place of a key as well as what is printed on it: the place counts.
+- A held key keeps the deck it was pressed for: a change of deck ends what it does, and its going up is then ignored.
+- The crossfader remembers where it was before the first cut, as with [Fader Cuts](console.md#fader-cuts). Moving it by hand or on the console forgets it.
+- When the window is no longer in front nobody says that the keys went up, so `logic` lets go of all of them.
+- The hints of the buttons take the key from the same table, through `Button::key`.
+
 ## Jog wheels
 
 `Jog`, one for each deck, turns the movements of the mouse around the centre into turns, and draws the wheel. It adds up every movement since the last redraw, not only the last position, because a quick hand can go around a good part of the wheel in between. `App` decides what the turns do.

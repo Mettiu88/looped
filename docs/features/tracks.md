@@ -30,7 +30,7 @@ Loads an audio file onto each deck, plays it, stops it and moves around it.
 
 ## Not included
 
-WMA, OGG, video files, protected files, keyboard shortcuts.
+WMA, OGG, video files, protected files.
 
 ## Acceptance criteria
 
