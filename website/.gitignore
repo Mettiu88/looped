@@ -1,5 +1,6 @@
 /node_modules
 /.next
+/out
 /next-env.d.ts
 # Copied from the rest of the repository by from-repo.mjs
 /public/*.webp

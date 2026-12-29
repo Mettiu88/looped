@@ -8,8 +8,7 @@
     "predev": "npm run from-repo",
     "dev": "next dev",
     "prebuild": "npm run from-repo",
-    "build": "next build",
-    "start": "next start"
+    "build": "next build"
   },
   "dependencies": {
     "next": "^16.5.3",

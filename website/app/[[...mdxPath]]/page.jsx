@@ -4,8 +4,10 @@ import { useMDXComponents } from '../../mdx-components'
 export const generateStaticParams = generateStaticParamsFor('mdxPath')
 
 export async function generateMetadata({ params }) {
-  const { metadata } = await importPage((await params).mdxPath)
-  return metadata
+  const { mdxPath } = await params
+  const { metadata } = await importPage(mdxPath)
+  // The home page is the site itself: no "| looped" after its title.
+  return mdxPath ? metadata : { ...metadata, title: { absolute: metadata.title } }
 }
 
 const { wrapper: Wrapper } = useMDXComponents()

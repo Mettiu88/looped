@@ -49,5 +49,8 @@ await writeFile(
 const changes = await readFile(new URL('CHANGELOG.md', repo), 'utf8')
 await writeFile(
   new URL('content/whats-new.md', here),
-  changes.replace(/^# Changelog$/m, "# What's new")
+  changes
+    .replace(/^# Changelog$/m, "# What's new")
+    // Not in the version that can be downloaded yet.
+    .replace(/^## Unreleased$[\s\S]*?(?=^## )/m, '')
 )
