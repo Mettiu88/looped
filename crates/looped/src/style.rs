@@ -125,7 +125,7 @@ pub struct Button<'a> {
     /// What it does, after its name.
     pub hint: &'a str,
     /// The key that does the same, if there is one.
-    pub key: &'static str,
+    pub key: String,
     pub icon: Option<Icon>,
     pub text: &'a str,
     pub selected: bool,
@@ -143,7 +143,7 @@ impl Default for Button<'_> {
         Self {
             name: String::new(),
             hint: "",
-            key: "",
+            key: String::new(),
             icon: None,
             text: "",
             selected: false,

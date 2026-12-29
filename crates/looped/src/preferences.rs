@@ -1,11 +1,14 @@
 //! What is decided once, and not while mixing, and the window where it is chosen. See
 //! `docs/features/preferences.md`.
 
+mod keys;
+
 use std::path::Path;
 
 use eframe::egui::{self, Align, Label, Layout, RichText, Vec2, vec2};
 use serde::{Deserialize, Serialize};
 
+use crate::keyboard::Keys;
 use crate::style::{self, Button, DIM, INK, YELLOW};
 use crate::updates::{State, Updater};
 
@@ -19,6 +22,7 @@ pub struct Preferences {
     pub protect_playing: bool,
     /// The keyboard works on the decks and on the crossfader.
     pub shortcuts: bool,
+    pub keys: Keys,
     /// Folder of the recordings. None for the usual one.
     pub recordings: Option<String>,
     /// A track counts as played once the audience has heard it for as many seconds.
@@ -37,6 +41,7 @@ impl Default for Preferences {
             sharp_crossfader: false,
             protect_playing: false,
             shortcuts: true,
+            keys: Keys::default(),
             recordings: None,
             played_after: 30,
             night_ends: 6,
@@ -106,6 +111,15 @@ pub struct Asked {
     pub close: bool,
 }
 
+/// What is open in the window, besides the choices.
+#[derive(Default)]
+pub struct View {
+    /// The list of the libraries that looped is made of.
+    libraries: bool,
+    /// The list of the keys, in place of the choices.
+    pub keys: Option<keys::Choosing>,
+}
+
 /// The window, over everything else. Nothing behind it can be touched with the mouse, but the
 /// music and the console go on.
 pub fn show(
@@ -115,7 +129,7 @@ pub fn show(
     can_ask: bool,
     updater: &Updater,
     is_busy: bool,
-    shows_libraries: &mut bool,
+    view: &mut View,
 ) -> Asked {
     let mut asked = Asked::default();
     let frame = egui::Frame::window(&context.global_style()).inner_margin(18.0);
@@ -137,7 +151,21 @@ pub fn show(
             };
             let close = close.show(ui).clicked();
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.heading("Preferences");
+                if view.keys.is_none() {
+                    ui.heading("Preferences");
+                    return;
+                }
+                let back = Button {
+                    name: "Back to preferences".into(),
+                    hint: "the keys are already saved",
+                    text: "Back",
+                    size: CONTROL,
+                    ..Default::default()
+                };
+                if back.show(ui).clicked() {
+                    view.keys = None;
+                }
+                ui.heading("Keyboard shortcuts");
             });
             close
         });
@@ -147,14 +175,18 @@ pub fn show(
         area.show(ui, |ui| {
             // The bar goes beside, when there is one.
             ui.set_max_width(SIZE.x - 12.0);
+            if let Some(choosing) = &mut view.keys {
+                choosing.show(ui, &mut chosen.keys);
+                return;
+            }
             section(ui, "Mixing");
-            asked.folder = mixing(ui, chosen, folder, can_ask);
+            asked.folder = mixing(ui, chosen, folder, can_ask, view);
             section(ui, "Night");
             night(ui, chosen);
             section(ui, "Updates");
             updates(ui, chosen, updater, is_busy, &mut asked);
             section(ui, "About");
-            about(ui, shows_libraries);
+            about(ui, &mut view.libraries);
         });
         close.inner
     });
@@ -234,7 +266,13 @@ fn section(ui: &mut egui::Ui, name: &str) {
     style::caption(ui, ui.available_width(), name);
 }
 
-fn mixing(ui: &mut egui::Ui, chosen: &mut Preferences, folder: &Path, can_ask: bool) -> bool {
+fn mixing(
+    ui: &mut egui::Ui,
+    chosen: &mut Preferences,
+    folder: &Path,
+    can_ask: bool,
+    view: &mut View,
+) -> bool {
     let sharp = &mut chosen.sharp_crossfader;
     let (name, hint) = ("Crossfader curve", "Smooth to mix, Sharp to scratch");
     if row(ui, name, hint, *sharp, |ui| {
@@ -299,6 +337,16 @@ fn mixing(ui: &mut egui::Ui, chosen: &mut Preferences, folder: &Path, can_ask: b
         };
         if button.show(ui).clicked() {
             *shortcuts = !*shortcuts;
+        }
+        let button = Button {
+            name: "Choose keys".into(),
+            hint: "which key does what",
+            text: "Choose keys",
+            size: CONTROL,
+            ..Default::default()
+        };
+        if button.show(ui).clicked() {
+            view.keys = Some(keys::Choosing::default());
         }
     }) {
         *shortcuts = true;

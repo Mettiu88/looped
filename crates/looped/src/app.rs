@@ -150,8 +150,8 @@ pub struct App {
     knows_of_update: bool,
     /// Their window is open, over everything else.
     shows_preferences: bool,
-    /// And in it the list of the libraries that looped is made of.
-    shows_libraries: bool,
+    /// What is open in it.
+    preferences_view: preferences::View,
     /// The dialog to choose a folder is open, for the library.
     picking: Option<Receiver<Option<PathBuf>>>,
     /// The same, for the recordings.
@@ -260,7 +260,7 @@ impl App {
             updater: Updater::new(updates),
             knows_of_update: false,
             shows_preferences: false,
-            shows_libraries: false,
+            preferences_view: preferences::View::default(),
             picking: None,
             picking_recordings: None,
             picking_sample: None,
@@ -1383,10 +1383,11 @@ impl App {
             self.picking_recordings.is_none(),
             &self.updater,
             is_busy,
-            &mut self.shows_libraries,
+            &mut self.preferences_view,
         );
         if asked.close {
             self.shows_preferences = false;
+            self.preferences_view.keys = None;
         }
         if asked.check {
             self.updater.check(false);
@@ -1559,7 +1560,7 @@ impl App {
             self.grid(&mut line, deck);
         } else {
             let key = self.key_name(deck, Action::Loop);
-            for event in self.decks[deck as usize].show_modes(&mut line, deck, key) {
+            for event in self.decks[deck as usize].show_modes(&mut line, deck, &key) {
                 self.handle(event);
             }
         }
@@ -1578,11 +1579,13 @@ impl App {
             state.shows_grid = !state.shows_grid;
         }
 
+        let keys = &self.preferences.keys;
+        let keys = self.preferences.shortcuts.then_some(keys);
         let touched = state.show_pads(
             &mut child(ui, row(118.0, 34.0), middle),
             deck,
             &self.sampler,
-            self.preferences.shortcuts,
+            keys,
         );
         for event in touched.events {
             self.handle(event);
@@ -2068,8 +2071,16 @@ impl App {
             self.send(Command::SetCrossfader(self.crossfader));
         }
         if self.preferences.shortcuts {
-            let hint = "Crossfader: to an end while a key is held [Z or N, X or M]";
-            moved.inner.on_hover_text(hint);
+            let [left, right] = [-1.0, 1.0].map(|end| self.preferences.keys.cuts(end));
+            let keys: Vec<_> = [left, right]
+                .into_iter()
+                .filter(|key| !key.is_empty())
+                .collect();
+            if !keys.is_empty() {
+                let keys = keys.join(", ");
+                let hint = format!("Crossfader: to an end while a key is held [{keys}]");
+                moved.inner.on_hover_text(hint);
+            }
         }
 
         let has_headphones = self.has_headphones();

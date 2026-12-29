@@ -20,6 +20,8 @@ The tracks are read on the usual [threads](loading.md), all together. `Deck::ret
 
 The window only changes the values. When they are different from before, `App::follow_preferences` tells whoever needs them, engine, recorder and library, and saves at once. A new engine receives the curve of the crossfader with everything else. The protection is looked at when something is about to be loaded, in `App::is_protected`: all the ways to load pass there.
 
+`Keys` writes only the [keys](../features/choosing-keys.md) that are not the usual ones, by the name of their action, with the key and what is printed on it: `"play, left": "G G"`, or nothing for no key. So a usual key can be changed in a later version. When they are read, the valid ones take their places first, then the usual ones those that are left, if their key is free.
+
 `libraries.txt` is the list of the libraries by licence. A unit test compares it with what `cargo tree` says for Windows: when a dependency changes it fails, and prints the new list. It has no versions, so that an update alone does not change it.
 
 ## Connections

@@ -24,7 +24,7 @@ Only what is decided **once and not while mixing**. Auto gain, quantise, key loc
 |---|---|---|
 | Crossfader curve | **Smooth**, to mix: one track leaves while the other comes in. **Sharp**, to scratch: both are at full volume, except in the last twentieth of the way at each end | Smooth |
 | Protect the playing deck | On: a track cannot be loaded on a deck that the audience hears, neither from the window nor from the console, and the deck says "Protected: pause it to load". Off: it is loaded and starts at once | Off |
-| Keyboard shortcuts | On: the [keys](keyboard.md) work on the decks and on the crossfader. Off: only those of the library do | On |
+| Keyboard shortcuts | On: the [keys](keyboard.md) work on the decks and on the crossfader. Off: only those of the library do. **Choose keys** opens the [list of the keys](choosing-keys.md) | On |
 | Folder of the recordings | Any folder. "Show recordings" opens the chosen one | `looped` in the Music folder |
 | Counts as played after | From 10 to 120 seconds, in steps of 10 | 30 seconds |
 | A night ends after | From 2 to 12 hours without music, in steps of 1 | 6 hours |
@@ -45,7 +45,7 @@ The full texts of those licences are installed with the program.
 
 ## Not included
 
-Themes and colours, language, choosing the keys of the shortcuts, changing what the buttons of the console do, sensitivity of the jog wheels, choosing the outputs of the sound card, more than one profile, exporting the preferences.
+Themes and colours, language, changing what the buttons of the console do, sensitivity of the jog wheels, choosing the outputs of the sound card, more than one profile, exporting the preferences.
 
 ## Acceptance criteria
 

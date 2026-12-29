@@ -75,13 +75,15 @@ Without channels 3-4, Cue buttons and headphone knobs are disabled but keep thei
 
 ## Keyboard
 
-`keyboard.rs` has the table of the keys, with what each one does, and remembers those that are held. `app/keys.rs` turns them into the same `Event`s as the console, so a key, a button and the console cannot do different things. It runs at the beginning of `ui`, before anything is drawn, and not in `logic`, which is also called while the window is hidden and would see the same keys again.
+`keyboard.rs` has `Keys`, the key of each action, and remembers those that are held. `app/keys.rs` turns them into the same `Event`s as the console, so a key, a button and the console cannot do different things. It runs at the beginning of `ui`, before anything is drawn, and not in `logic`, which is also called while the window is hidden and would see the same keys again.
 
 - egui gives the place of a key as well as what is printed on it: the place counts.
 - A held key keeps the deck it was pressed for: a change of deck ends what it does, and its going up is then ignored.
 - The crossfader remembers where it was before the first cut, as with [Fader Cuts](console.md#fader-cuts). Moving it by hand or on the console forgets it.
 - When the window is no longer in front nobody says that the keys went up, so `logic` lets go of all of them.
-- The hints of the buttons take the key from the same table, through `Button::key`.
+- The hints of the buttons take the key from the same `Keys`, through `Button::key`.
+- `Keys` is a part of the [preferences](settings.md#preferences), and is changed by `preferences/keys.rs`. No key is ever in two places: `Keys::set` swaps them.
+- egui has no name for letters such as Ò. What is printed on a chosen key is the text that comes right after it in the same redraw, and is kept with the key.
 
 ## Jog wheels
 

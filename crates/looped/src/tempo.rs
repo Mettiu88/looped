@@ -266,7 +266,7 @@ impl Tempo {
         ui: &mut egui::Ui,
         deck: DeckId,
         size: egui::Vec2,
-        [slower, faster]: [&'static str; 2],
+        [slower, faster]: [String; 2],
     ) {
         self.bend = 0;
         for (name, icon, bend, key) in [

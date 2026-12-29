@@ -725,6 +725,21 @@ impl TestApp {
         self.update();
     }
 
+    /// Presses a key by its place, and writes what is printed on it, both at once as the system
+    /// does.
+    pub fn key_that_writes(&mut self, place: egui::Key, text: &str) {
+        let key = |pressed| egui::Event::Key {
+            key: place,
+            physical_key: Some(place),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let events = [key(true), egui::Event::Text(text.into()), key(false)];
+        self.window.input_mut().events.extend(events);
+        self.update();
+    }
+
     /// Presses a key that says something and is where another one usually is.
     pub fn key_at(&mut self, key: egui::Key, place: egui::Key) {
         for pressed in [true, false] {

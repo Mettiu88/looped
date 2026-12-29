@@ -8,7 +8,7 @@ The most used controls are on the keyboard, so that the other hand can stay on t
 
 ### The keys
 
-The left half of the keyboard is for the left deck, the right half for the right one. They act on the [chosen deck](four-decks.md) of that side.
+These are the usual keys. Those of decks and crossfader [can be changed](choosing-keys.md). The left half of the keyboard is for the left deck, the right half for the right one. They act on the [chosen deck](four-decks.md) of that side.
 
 | Left deck | Right deck | What it does |
 |---|---|---|
@@ -57,7 +57,7 @@ The left half of the keyboard is for the left deck, the right half for the right
 ### Finding them
 
 - With the mouse over a button, its key is written after what it is for, as in "Play A: or the same button of the console [A]". The whole list is in the guide.
-- Keys count by **where they are**, not by what is printed on them, so that each hand always finds the same shape. The names above are those of a QWERTY keyboard, such as the Italian and the English ones. On others the letter shown can be different from the printed one.
+- Keys count by **where they are**, not by what is printed on them, so that each hand always finds the same shape. The names above are those of a QWERTY keyboard, such as the Italian and the English ones. On others the letter shown can be different from the printed one, until the key is [chosen](choosing-keys.md) again: then it is the printed one.
 
 ### Turning them off
 
@@ -65,7 +65,7 @@ The left half of the keyboard is for the left deck, the right half for the right
 
 ## Not included
 
-Keys chosen by the user, which are to come later, shortcuts while looped is behind other windows, choosing the deck of a side, modes of the pads, deleting hot cues, faders and knobs, effects, sampler, recording.
+Shortcuts while looped is behind other windows, choosing the deck of a side, modes of the pads, deleting hot cues, faders and knobs, effects, sampler, recording.
 
 ## Acceptance criteria
 

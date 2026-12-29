@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Event;
 use crate::deck::Deck;
-use crate::keyboard::{self, Action};
+use crate::keyboard::{Action, Keys};
 use crate::points::{COLOURS, Colour, Kind, SLOTS};
 use crate::sampler::Sampler;
 use crate::style::{Button, TIGHT};
@@ -149,13 +149,13 @@ impl Deck {
     }
 
     /// The eight pads, one beside the other in the whole width.
-    /// `keys` tells whether they can be pressed with the keyboard too.
+    /// `keys` are those that press them too, if they are on.
     pub fn show_pads(
         &mut self,
         ui: &mut egui::Ui,
         deck: DeckId,
         sampler: &Sampler,
-        keys: bool,
+        keys: Option<&Keys>,
     ) -> Touched {
         let mut touched = Touched::default();
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -163,8 +163,8 @@ impl Deck {
         let size = vec2((ui.available_width() - space) / SLOTS as f32, 34.0);
         for slot in 0..SLOTS {
             let response = self.show_pad(ui, deck, slot, size, sampler, &mut touched);
-            if keys {
-                let key = keyboard::name(deck, Action::Pad(slot % PAD_KEYS));
+            let key = keys.map_or("", |keys| keys.name(deck, Action::Pad(slot % PAD_KEYS)));
+            if !key.is_empty() {
                 let shift = if slot < PAD_KEYS { "" } else { "Shift+" };
                 response.on_hover_text(format!("Pad {} [{shift}{key}]", slot + 1));
             }
@@ -173,12 +173,7 @@ impl Deck {
     }
 
     /// The modes of the pads, and the buttons of the loop.
-    pub fn show_modes(
-        &mut self,
-        ui: &mut egui::Ui,
-        deck: DeckId,
-        loop_key: &'static str,
-    ) -> Vec<Event> {
+    pub fn show_modes(&mut self, ui: &mut egui::Ui, deck: DeckId, loop_key: &str) -> Vec<Event> {
         let mut events = Vec::new();
         let button = |name: &str, hint, text, enabled, selected| Button {
             name: format!("{name} {deck:?}"),
@@ -246,7 +241,7 @@ impl Deck {
         ] {
             let mut button = button(name, hint, text, enabled, selected);
             if name == "Loop" {
-                button.key = loop_key;
+                button.key = loop_key.into();
             }
             if button.show(ui).clicked() {
                 events.push(event);

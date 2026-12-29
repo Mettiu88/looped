@@ -5,7 +5,7 @@ use looped_engine::DeckId;
 
 use super::App;
 use crate::console::Event;
-use crate::keyboard::{self, Action, Held, Stroke};
+use crate::keyboard::{self, Action, Does, Held, Stroke};
 use crate::pads::{Mode, PAD_KEYS};
 
 impl App {
@@ -38,16 +38,18 @@ impl App {
 
     fn key_pressed(&mut self, stroke: Stroke) {
         let key = stroke.key;
-        if let Some(end) = keyboard::cut(key) {
-            let position = self.keyboard.press_cut(key, end, self.crossfader);
-            self.move_crossfader(position);
-        }
         if stroke.shift && matches!(key, Key::ArrowLeft | Key::ArrowRight) {
             let deck = self.chosen[usize::from(key == Key::ArrowRight)];
             self.handle(Event::Load(deck));
         }
-        let Some((side, action)) = keyboard::action(key) else {
-            return;
+        let (side, action) = match self.preferences.keys.does(key) {
+            Some(Does::Deck(side, action)) => (side, action),
+            Some(Does::Cut(end)) => {
+                let position = self.keyboard.press_cut(key, end, self.crossfader);
+                self.move_crossfader(position);
+                return;
+            }
+            None => return,
         };
         let deck = self.chosen[side];
         let action = match action {
@@ -105,10 +107,10 @@ impl App {
     }
 
     /// The key of an action for the hints, if the keys are on.
-    pub(super) fn key_name(&self, deck: DeckId, action: Action) -> &'static str {
+    pub(super) fn key_name(&self, deck: DeckId, action: Action) -> String {
         match self.preferences.shortcuts {
-            true => keyboard::name(deck, action),
-            false => "",
+            true => self.preferences.keys.name(deck, action).into(),
+            false => String::new(),
         }
     }
 }

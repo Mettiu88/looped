@@ -1,10 +1,12 @@
 //! Acceptance criteria in `docs/features/keyboard.md`.
 
 use eframe::egui::{Key, Modifiers};
+use rusqlite::Connection;
 
 use crate::files::{new_path, song_file, tone_file};
 use crate::scratch::pitch;
 use crate::support::{CONSOLE, MONITOR, SAMPLE_RATE, TestApp, assert_no_clicks, peak, tone};
+use looped::app::MIN_WINDOW_SIZE;
 use looped::library::Places;
 
 const HZ: [f32; 2] = [440.0, 1_000.0];
@@ -353,4 +355,230 @@ fn places(folder: &std::path::Path) -> Places {
         serato: folder.join("serato"),
         data: folder.join("looped"),
     }
+}
+
+const PLAY_A: &str = "Key of Play and pause, left deck";
+const CUE_A: &str = "Key of Cue point, left deck";
+const RESTORE: &str = "Restore keys";
+
+/// Opens the list of the keys.
+fn open_keys(app: &mut TestApp) {
+    app.click("Open preferences");
+    app.click("Choose keys");
+}
+
+/// Gives another key to something, from the list.
+fn choose_key(app: &mut TestApp, place: &str, key: Key) {
+    app.click(place);
+    app.press_key(key);
+}
+
+/// Whether the list waits for a key.
+fn waits(app: &TestApp) -> bool {
+    app.shows("Press a key for")
+}
+
+/// CHK-1
+#[test]
+fn a_key_can_be_changed() {
+    let mut app = two_tones();
+    open_keys(&mut app);
+    choose_key(&mut app, PLAY_A, Key::G);
+    assert!(!waits(&app));
+    choose_key(
+        &mut app,
+        "Key of Crossfader to the right, first key",
+        Key::Space,
+    );
+    // Nothing happens to the decks meanwhile.
+    app.press_key(Key::G);
+    assert!(app.shows("Pause A"));
+    app.click("Close preferences");
+
+    app.press_key(Key::A);
+    assert!(app.shows("Pause A"));
+    app.press_key(Key::G);
+    assert!(app.shows("Play A") && app.shows("Pause B"));
+    app.press_key(Key::L);
+    assert!(app.shows("Play B"));
+    app.key_down(Key::X);
+    assert_eq!(app.knob("Crossfader"), 0.0);
+    app.key_down(Key::Space);
+    assert_eq!(app.knob("Crossfader"), 1.0);
+    app.key_up(Key::Space);
+    assert_eq!(app.knob("Crossfader"), 0.0);
+}
+
+/// CHK-2
+#[test]
+fn keys_in_use_are_swapped() {
+    let mut app = two_tones();
+    open_keys(&mut app);
+    choose_key(&mut app, PLAY_A, Key::S);
+    assert!(app.shows("S is Cue point, left deck."));
+    app.click("Cancel");
+    assert!(!app.is_enabled(RESTORE));
+    // Esc answers no, and leaves the window open.
+    choose_key(&mut app, PLAY_A, Key::S);
+    app.press_key(Key::Escape);
+    assert!(app.shows(PLAY_A) && !app.is_enabled(RESTORE));
+
+    choose_key(&mut app, PLAY_A, Key::S);
+    app.click("Swap");
+    app.click("Close preferences");
+    app.press_key(Key::S);
+    assert!(app.shows("Play A"));
+    app.key_down(Key::A);
+    assert!(app.shows("Pause A"));
+    app.key_up(Key::A);
+    assert!(app.shows("Play A"));
+
+    // Its own key is no trouble.
+    open_keys(&mut app);
+    choose_key(&mut app, PLAY_A, Key::S);
+    assert!(!app.shows("Swap") && !waits(&app));
+}
+
+/// CHK-3
+#[test]
+fn a_key_can_be_taken_away() {
+    let mut app = two_tones();
+    open_keys(&mut app);
+    app.click(PLAY_A);
+    assert!(waits(&app));
+    app.press_key(Key::Escape);
+    assert!(!waits(&app) && app.shows(PLAY_A));
+    app.click(PLAY_A);
+    let elsewhere = app.around("Left deck and right deck", 0.0, 0.0);
+    app.mouse_down(elsewhere);
+    app.mouse_up(elsewhere);
+    app.update();
+    assert!(!waits(&app) && !app.is_enabled(RESTORE));
+
+    choose_key(&mut app, PLAY_A, Key::Delete);
+    assert!(app.is_enabled(RESTORE));
+    // Without one it takes that of another, which is left with none.
+    choose_key(&mut app, PLAY_A, Key::S);
+    app.click("Swap");
+    app.click("Close preferences");
+    app.press_key(Key::A);
+    assert!(app.shows("Pause A"));
+    app.move_mouse_over("Cue point A");
+    assert!(app.shows("while held") && !app.shows("["));
+    app.press_key(Key::S);
+    assert!(app.shows("Play A"));
+}
+
+/// CHK-4
+#[test]
+fn some_keys_cannot_be_chosen() {
+    let mut app = two_tones();
+    open_keys(&mut app);
+    app.click(PLAY_A);
+    for key in [Key::Enter, Key::ArrowUp, Key::Backspace, Key::Home] {
+        app.press_key(key);
+        assert!(app.shows("That key cannot be chosen"), "{key:?}");
+    }
+    app.press_key_with(Modifiers::CTRL, Key::G);
+    assert!(app.shows("That key cannot be chosen"));
+    app.press_key(Key::F5);
+    assert!(!app.shows("cannot be chosen"));
+    app.click("Close preferences");
+    app.press_key(Key::F5);
+    assert!(app.shows("Play A"));
+}
+
+/// CHK-5
+#[test]
+fn chosen_keys_have_their_own_name() {
+    let mut app = two_tones();
+    open_keys(&mut app);
+    // As on an Italian keyboard, beside the L.
+    app.click(PLAY_A);
+    app.key_that_writes(Key::Semicolon, "ò");
+    app.click(CUE_A);
+    app.key_that_writes(Key::Semicolon, "ò");
+    assert!(app.shows("Ò is Play and pause, left deck."));
+    app.click("Cancel");
+    app.click("Close preferences");
+    app.move_mouse_over("Pause A");
+    assert!(app.shows("[Ò]"));
+    // Whatever it writes now.
+    app.key_that_writes(Key::Semicolon, ";");
+    assert!(app.shows("Play A"));
+}
+
+/// CHK-6
+#[test]
+fn chosen_keys_are_remembered() {
+    let data = new_path("data");
+    let places = places(&data);
+    let mut app = TestApp::open(&[CONSOLE], &places, None);
+    open_keys(&mut app);
+    choose_key(&mut app, PLAY_A, Key::G);
+    choose_key(&mut app, CUE_A, Key::Delete);
+    drop(app);
+
+    let mut app = TestApp::open(&[CONSOLE], &places, None);
+    app.load("A", &tone_file(HZ[0]));
+    app.press_key(Key::G);
+    assert!(app.shows("Pause A"));
+    open_keys(&mut app);
+    app.click(RESTORE);
+    app.click("Cancel");
+    assert!(app.is_enabled(RESTORE));
+    app.click(RESTORE);
+    app.click("Yes, restore");
+    assert!(!app.is_enabled(RESTORE));
+    app.click("Back to preferences");
+    assert!(app.shows("Restore crossfader curve"));
+    app.click("Close preferences");
+    app.press_key(Key::G);
+    assert!(app.shows("Pause A"));
+    app.press_key(Key::A);
+    assert!(app.shows("Play A"));
+}
+
+/// CHK-7
+#[test]
+fn wrong_keys_are_ignored() {
+    let data = new_path("data");
+    let places = places(&data);
+    drop(TestApp::open(&[CONSOLE], &places, None));
+    // The same key twice, one that cannot be chosen, and something unknown.
+    let keys = r#"{"play, left":"G G","cue, left":"G G","sync, left":"Escape","dance":"H H"}"#;
+    let preferences = format!("(sharp_crossfader:true,keys:{keys})");
+    let settings = format!("(has_sounds:true,preferences:{preferences})");
+    let database = Connection::open(places.data.join("looped.sqlite")).unwrap();
+    let change = "UPDATE settings SET value = ?";
+    assert_eq!(database.execute(change, [settings]).unwrap(), 1);
+    drop(database);
+    let mut app = TestApp::open(&[CONSOLE], &places, None);
+    app.load("A", &tone_file(HZ[0]));
+    app.press_key(Key::G);
+    assert!(app.shows("Pause A"));
+    app.move_mouse_over("Cue point A");
+    assert!(app.shows("[S]"));
+    app.move_mouse_over("Sync A");
+    assert!(app.shows("[E]"));
+    // Everything else was read.
+    app.click("Open preferences");
+    assert!(app.is_selected("Sharp crossfader"));
+}
+
+/// CHK-8
+#[test]
+fn the_list_of_keys_does_not_stop_the_music() {
+    let mut app = TestApp::start_with_console(&[]);
+    app.resize(MIN_WINDOW_SIZE);
+    app.console(&[[0xBE, 0x23, 127], [0xBF, 0x08, 0]]);
+    app.load("A", &tone_file(HZ[0]));
+    app.click("Play A");
+    app.click("Open preferences");
+    app.assert_window_fits("Choose keys");
+    app.click(PLAY_A);
+    let sound = app.play_along(0.5);
+    assert!(tone(&sound, HZ[0]) > 0.1);
+    app.console(&[[0x90, 0x00, 0x7F]]);
+    assert!(app.is_enabled("Play A"));
 }
