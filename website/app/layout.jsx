@@ -1,6 +1,7 @@
 import { Inter } from 'next/font/google'
 import { Footer, Layout, Navbar } from 'nextra-theme-docs'
 import { Head } from 'nextra/components'
+import Link from 'next/link'
 import { getPageMap } from 'nextra/page-map'
 import 'nextra-theme-docs/style.css'
 import './style.css'
@@ -40,6 +41,9 @@ const footer = (
     <p>
       It is an independent project, not affiliated with Serato or Numark. Their names are trademarks of
       their owners.
+    </p>
+    <p>
+      <Link href="/privacy">Privacy</Link> · <Link href="/code-signing">Code signing policy</Link>
     </p>
   </Footer>
 )

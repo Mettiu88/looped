@@ -197,6 +197,10 @@ article .part {
   border-radius: 8px;
   background: var(--panel);
 }
+/* Links written with an address of site.js, which the theme leaves like the text. */
+main p > a:not([class]),
+main li > a:not([class]),
+.facts a,
 .warning a {
   color: var(--ink);
   text-decoration: underline;

@@ -9,7 +9,7 @@ looped is installed like any other program, without being an administrator. When
 ### The installer
 
 - One file, `LoopedDJ-win-Setup.exe`, in each release on GitHub. It installs for the current user only and opens looped. Nothing else is needed.
-- It is not signed: Windows may warn that it does not know who made it.
+- It is not signed: Windows may warn that it does not know who made it. How it will be signed is in the [code signing policy](../../website/content/code-signing.mdx).
 - Removing looped from the settings of Windows deletes the program. Library, cues, preferences and recordings stay: they are in other folders.
 - The licence of looped, and those of the libraries and fonts it is made of, are installed beside the program.
 

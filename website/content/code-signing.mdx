@@ -1,0 +1,36 @@
+---
+title: Code signing policy
+---
+
+import { REPOSITORY } from '../site'
+
+# Code signing policy
+
+A signature lets Windows check who published a program, and that nobody changed it afterwards.
+
+**looped is not signed yet.** We are asking the SignPath Foundation, which signs open source projects, to accept it. This is how it will work if they do:
+
+> Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+The publisher shown by Windows will be SignPath Foundation. Until this page says that looped is signed, a copy that claims to be signed by them is not ours.
+
+## What is signed
+
+Only the program and the installer of looped, built by <a href={`${REPOSITORY}/blob/main/.github/workflows/release.yml`}>GitHub Actions</a> from the <a href={REPOSITORY}>public source code</a>. Never a file built on somebody's computer.
+
+## Who does what
+
+| Role | Who |
+|---|---|
+| Committers and reviewers | [Mettiu88](https://github.com/Mettiu88) |
+| Approvers | [Mettiu88](https://github.com/Mettiu88) |
+
+Changes proposed by others are reviewed before they are accepted. Each release is approved by hand before it is signed.
+
+## Privacy
+
+looped collects nothing about you, and goes online only for new versions. The details are in the [privacy page](/privacy).
+
+## Report a problem
+
+If a file that claims to be looped looks wrong, open the <a href={`${REPOSITORY}/security`}>Security tab</a> of the repository and press **Report a vulnerability**.

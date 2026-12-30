@@ -14,6 +14,12 @@ Get `LoopedDJ-win-Setup.exe` from the [latest release](https://github.com/Mettiu
 
 **Windows may warn you**, because the installer is not signed yet. If it does, press **More info**, then **Run anyway**. If you prefer, [build it yourself](#build-it).
 
+### Code signing policy
+
+looped is not signed yet: we are asking the SignPath Foundation to accept it. If they do: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Committer, reviewer and approver: [Mettiu88](https://github.com/Mettiu88). Read the [whole policy](https://looped-dj.vercel.app/code-signing) and the [privacy page](https://looped-dj.vercel.app/privacy).
+
+### Updates
+
 When a new version comes out looped tells you, and installs it only when you press the button. Removing looped leaves your library and your recordings where they are.
 
 ## What it does
@@ -56,7 +62,7 @@ Knobs turn by dragging up and down or with the mouse wheel. A double click bring
 
 - **Your music is never modified**, and neither are the libraries of other programs: looped only reads them.
 - Everything stays on your computer, in `%LOCALAPPDATA%\looped`. There is no account, and nothing is collected.
-- **looped uses the Internet only for new versions**: it asks GitHub when it starts, and downloads one when you say so. The question can be turned off in the preferences.
+- **looped uses the Internet only for new versions**: it asks GitHub when it starts, and downloads one when you say so. The question can be turned off in the preferences. More in the [privacy page](https://looped-dj.vercel.app/privacy).
 
 ## Build it
 

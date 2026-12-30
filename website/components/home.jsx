@@ -111,7 +111,7 @@ export const Home = () => (
         <h2>With nobody watching</h2>
         <p>
           No account, and nothing is collected. looped goes online only to ask GitHub for a new version, and
-          you can turn that off.
+          you can turn that off. More in the <Link href="/privacy">privacy page</Link>.
         </p>
       </div>
     </section>
@@ -125,6 +125,9 @@ export const Home = () => (
         <p>
           The installer is not signed yet, so Windows may say that it does not know who made it. In that case press <b>More info</b>, then{' '}
           <b>Run anyway</b>. If you prefer, <a href={`${REPOSITORY}#build-it`}>build it from the source</a>.
+        </p>
+        <p>
+          We are asking the SignPath Foundation to sign it: see the <Link href="/code-signing">code signing policy</Link>.
         </p>
       </div>
     </section>

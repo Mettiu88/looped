@@ -19,5 +19,18 @@ export default {
     title: "What's new",
     type: 'page',
     theme: { sidebar: false, breadcrumb: false, pagination: false, timestamp: false, copyPage: false }
+  },
+  // Reached from the bottom of every page.
+  privacy: {
+    title: 'Privacy',
+    type: 'page',
+    display: 'hidden',
+    theme: { sidebar: false, breadcrumb: false, pagination: false, timestamp: false, copyPage: false }
+  },
+  'code-signing': {
+    title: 'Code signing policy',
+    type: 'page',
+    display: 'hidden',
+    theme: { sidebar: false, breadcrumb: false, pagination: false, timestamp: false, copyPage: false }
   }
 }
