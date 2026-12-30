@@ -90,6 +90,8 @@ pub struct Saved {
     pub nights: Vec<Night>,
     /// By the keys of their paths.
     pub files: HashMap<String, FileInfo>,
+    /// From 1 to 5, in the same way.
+    pub ratings: HashMap<String, u8>,
 }
 
 /// Something to be saved.
@@ -101,6 +103,8 @@ pub enum Change {
     /// The same track, by the key of its path.
     NotPlayed(i64, String),
     EndNight(i64),
+    /// Of a track, by the key of its path. None if it was taken away.
+    Rating(String, Option<u8>),
     /// What was read in some files, by the keys of their paths.
     Files(Vec<(String, FileInfo)>),
 }
@@ -146,6 +150,10 @@ impl Library {
         self.sources
             .push(Source::own("History".into(), Kind::Tonight, Vec::new()));
         let mut nights = saved.nights;
+        for played in nights.iter().flat_map(|night| &night.tracks) {
+            let key = key(&played.track.path);
+            self.details.was_played(key, played.at.seconds);
+        }
         self.last_night = nights.last().map_or(0, |night| night.id);
         let tonight = nights.pop_if(|night| !night.ended);
         for night in nights.into_iter().rev() {
@@ -340,6 +348,7 @@ impl Library {
         let index = self.index(&Kind::Tonight);
         self.sources[index].times.push(at.text.clone());
         self.sources[index].tracks.push(track.clone().into());
+        self.details.was_played(key, at.seconds);
         self.changes.push(Change::Played(id, Played { track, at }));
         // It may have been dropped from a folder that nobody added.
         self.wants_details = true;
@@ -354,9 +363,17 @@ impl Library {
         };
         self.sources[index].tracks.remove(place);
         self.sources[index].times.remove(place);
+        self.details.was_not_played(key);
         self.changes.push(Change::NotPlayed(id, key.into()));
         self.count_marks();
         self.list();
+    }
+
+    /// The same rating again takes it away. The list keeps its order, or the track would run away
+    /// from the hand.
+    pub(super) fn rate(&mut self, key: &str, stars: u8) {
+        let rating = self.details.rate(key, stars);
+        self.changes.push(Change::Rating(key.into(), rating));
     }
 
     /// Ends the night if nothing was played for a long time. `now` is in seconds.

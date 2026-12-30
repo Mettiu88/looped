@@ -6,7 +6,7 @@ What looped reads of Serato DJ on Windows, and how it is made. There is no publi
 
 - The database is `%LOCALAPPDATA%\Serato\Library\master.sqlite`. Older versions have `_Serato_` folders, with `database V2` and crates, in the Music folder and in the root of the other drives: looped does not read them.
 - `asset` has a row for each track, with `portable_id` as the path without the drive. The drive is that of the `database_uri` of its location, in `connection`.
-- `asset` has also `year`, which is a text and can be anything, `comments`, `time_added` in seconds since 1970, `length_ms` and `length_sec`, often empty. If a version of Serato lacks one of these, looped reads the rest.
+- `asset` has also `year`, which is a text and can be anything, `comments`, `time_added` in seconds since 1970, `length_ms` and `length_sec`, often empty, and `dj_play_count`, how many times it was played. If a version of Serato lacks one of these, looped reads the rest.
 - Crates are in `container`, with type 1, and reach their tracks through `location_container` and `container_asset`, which also has the order.
 - The mark of a missing file cannot be trusted: files that are there can have it.
 

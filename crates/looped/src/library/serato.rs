@@ -24,7 +24,14 @@ const TRACKS: &str = "
     FROM asset LEFT JOIN connection ON connection.location_id = asset.location_id
     WHERE asset.type = 'audio' ORDER BY asset.id";
 /// Nice to have: without one of them the rest is read all the same.
-const MORE: [&str; 5] = ["year", "comments", "time_added", "length_ms", "length_sec"];
+const MORE: [&str; 6] = [
+    "year",
+    "comments",
+    "time_added",
+    "length_ms",
+    "length_sec",
+    "dj_play_count",
+];
 const CRATES: &str = "
     SELECT container.id, parent_id, container.name
     FROM container JOIN space ON space.id = container.space_id
@@ -119,6 +126,7 @@ fn read_copy(copy: &Path, original: &Path) -> Result<Found> {
             year: text(9)?.as_deref().and_then(year),
             comment: comment.trim().into(),
             added: positive(11)?,
+            plays: positive(14)?.map_or(0, |value| value.try_into().unwrap_or(u32::MAX)),
         };
         written.insert(entry.key.clone(), about);
         tracks.insert(row.get::<_, i64>(0)?, entry.clone());

@@ -1274,6 +1274,13 @@ impl TestApp {
         nodes.into_iter().map(|(_, name, _)| name).collect()
     }
 
+    /// Everything that is only written.
+    pub fn labels(&self) -> Vec<String> {
+        let mut nodes = self.nodes();
+        nodes.retain(|(role, ..)| *role == Role::Label);
+        nodes.into_iter().map(|(_, name, _)| name).collect()
+    }
+
     /// Kind and name of everything that can be used, in order of name.
     pub fn controls(&self) -> Vec<String> {
         let mut nodes = self.nodes();

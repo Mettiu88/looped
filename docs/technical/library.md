@@ -6,9 +6,10 @@
 |---|---|
 | `mod.rs` | `Library`: sources, search, order, Matches, selection, browse knob |
 | `lists.rs` | The lists of looped: queue, playlists, nights |
-| `details.rs` | Length, year, comment and date of each track |
+| `details.rs` | Length, year, comment and date of each track, with its rating and its plays |
 | `columns.rs` | Which columns are shown, and how wide |
 | `panel.rs` | The panel with the selected track in large |
+| `rating.rs` | The stars to rate a track, in the panel and in the menu |
 | `../covers.rs` | Reads the covers inside the files |
 | `serato.rs` | Reads the database of Serato |
 | `folder.rs` | Looks for music in a folder |
@@ -22,7 +23,7 @@ Everything is read on other threads, which send what they find through a channel
 
 ## The database of looped
 
-One SQLite file, `%LOCALAPPDATA%\looped\looped.sqlite`, holds what looped has to remember: [beats](beats.md#database), [key](key-and-loudness.md#database), [cues and loops](cues-and-loops.md#remembering), [samples](sampler.md), [settings](settings.md#settings), the lists below and [what the files say](#what-the-files-say).
+One SQLite file, `%LOCALAPPDATA%\looped\looped.sqlite`, holds what looped has to remember: [beats](beats.md#database), [key](key-and-loudness.md#database), [cues and loops](cues-and-loops.md#remembering), [samples](sampler.md), [settings](settings.md#settings), the lists below, [ratings](#ratings-and-plays) and [what the files say](#what-the-files-say).
 
 - **Why not in the music files:** the data would follow a file that is moved, but a mistake of ours could damage the music.
 - **Tracks are recognised by their path.** A file that is moved or renamed loses its data. Recognising the contents would mean reading every file from beginning to end.
@@ -50,6 +51,13 @@ They are in the database. `playlist` and `playlist_track` hold the playlists, an
 - Loading or analysing a track measures its length exactly, and that one replaces what the header said.
 - For year, comment and date Serato comes first, since the user may have written them there. For the length the file comes first: Serato often does not know it.
 - The list is put in order again only at the end of the reading, or it would keep moving under the hand.
+
+## Ratings and plays
+
+`AllDetails` holds these too, by the key of the path.
+
+- **Rating:** the column `rating` of the table `track`, from 1 to 5, or empty. `Library::rate` does not put the list in order again, or the track would run away from the hand.
+- **Plays:** nothing is saved for them. At the start they are counted from the rows of `played`, so past nights are there without any conversion, and each track that counts adds one. Not played takes away the last, which is the one of this night. The `dj_play_count` of Serato is added when it is shown.
 
 ## Columns
 

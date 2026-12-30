@@ -17,6 +17,7 @@ use super::columns::{Column, GAP};
 use super::details::{Details, length};
 use super::lists::QUEUE;
 use super::panel;
+use super::rating::{counted, plays, show_stars};
 use super::{Entry, Focus, Kind, Library, Playing, Source, track_key, written_bpm};
 use crate::covers::Size;
 use crate::desktop::local_date;
@@ -37,6 +38,8 @@ const BADGES_WIDTH: f32 = 28.0;
 const BADGE: f32 = 18.0;
 /// How much lower than its row a cover is.
 const COVER_GAP: f32 = 4.0;
+/// The size of a star, at most.
+const STAR: f32 = 14.0;
 /// After it, for the place in the queue, or for when the track was played.
 const MARK_WIDTH: f32 = 38.0;
 /// With fewer files to be read, nobody has the time to wonder.
@@ -86,6 +89,7 @@ enum Choice {
     AddTo(i64, Arc<Entry>),
     RemoveFrom(i64, Arc<Entry>),
     NotPlayed(Arc<Entry>),
+    Rate(Arc<Entry>, u8),
 }
 
 impl Library {
@@ -558,6 +562,7 @@ impl Library {
             Some(Choice::AddTo(id, entry)) => self.add_to(id, [entry]),
             Some(Choice::RemoveFrom(id, entry)) => self.remove_from(id, &entry.key),
             Some(Choice::NotPlayed(entry)) => self.was_not_played(&entry.key),
+            Some(Choice::Rate(entry, stars)) => self.rate(&entry.key, stars),
             None => {}
         }
         if let Some((path, place)) = moved {
@@ -651,7 +656,8 @@ impl Library {
         entry: &Arc<Entry>,
         list: Option<i64>,
     ) -> Option<Choice> {
-        let mut choice = None;
+        let rating = self.details.of(entry).rating;
+        let mut choice = show_stars(ui, rating).map(|stars| Choice::Rate(entry.clone(), stars));
         let queue = if self.queued.contains_key(&entry.key) {
             "Remove from Up next"
         } else {
@@ -881,6 +887,25 @@ fn draw(
             Column::Genre => (entry.genre.clone(), None),
             Column::Bpm => (bpm.to_owned(), None),
             Column::Cover | Column::Wave | Column::Key => continue,
+            Column::Rating => {
+                if let Some((stars, cell)) = details.rating.zip(cell(row, layout, *column)) {
+                    let size = (cell.width() / 5.0).min(STAR);
+                    style::stars(ui.painter(), cell, stars, size, DIM);
+                    let id = (column.name(), row.top().to_bits());
+                    let text = format!("{title} has {}", counted(stars.into(), "star"));
+                    style::say(ui, cell, id, &text);
+                }
+                continue;
+            }
+            Column::Plays => {
+                let plays = details.all_plays();
+                let text = (plays > 0).then(|| plays.to_string());
+                (text.unwrap_or_default(), Some("has a play count of"))
+            }
+            Column::LastPlayed => {
+                let date = details.last_played.map(local_date);
+                (date.unwrap_or_default(), Some("was last played on"))
+            }
             Column::Length => (details.seconds.map_or(String::new(), length), Some("lasts")),
             Column::Year => {
                 let year = details.year.map(|year| year.to_string());
@@ -899,7 +924,10 @@ fn draw(
         write(ui, cell, &text, if matters && is_new { INK } else { DIM });
         if let Some(meaning) = meaning {
             let id = (column.name(), row.top().to_bits());
-            style::say(ui, cell, id, &format!("{title} {meaning} {text}"));
+            let said = style::say(ui, cell, id, &format!("{title} {meaning} {text}"));
+            if *column == Column::Plays {
+                said.on_hover_text(plays(details));
+            }
         }
     }
 }

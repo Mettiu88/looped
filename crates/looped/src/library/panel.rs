@@ -4,6 +4,7 @@ use eframe::egui::{self, Rect, vec2};
 use looped_engine::DeckId;
 
 use super::details::length;
+use super::rating::{self, counted, plays, show_stars};
 use super::view::write;
 use super::{Library, track_key, written_bpm};
 use crate::covers::Size;
@@ -15,6 +16,7 @@ pub const WIDTH: f32 = 260.0;
 const GAP: f32 = 6.0;
 const LINE: f32 = 18.0;
 const BUTTONS: f32 = 26.0;
+const STARS: f32 = rating::SIZE;
 /// Of the wave: where there is little room, and otherwise.
 const WAVES: [f32; 2] = [24.0, 40.0];
 /// Of the cover. From the last one on the texts are below it, and not beside.
@@ -28,13 +30,15 @@ struct Places {
     /// None if there is no room, as for the facts: what matters more comes first.
     wave: Option<Rect>,
     facts: Option<Rect>,
+    /// The stars, and how many times it was played.
+    habits: Option<Rect>,
     buttons: Rect,
 }
 
 impl Places {
     fn new(room: Rect) -> Self {
         // With more room than everything needs, the rest stays empty at the bottom.
-        let most = room.width() + 5.0 * LINE + WAVES[1] + BUTTONS + 4.0 * GAP;
+        let most = room.width() + 5.0 * LINE + WAVES[1] + STARS + BUTTONS + 5.0 * GAP;
         let room = room.with_max_y(room.bottom().min(room.top() + most));
         let row = |bottom: f32, height: f32| {
             Rect::from_x_y_ranges(room.x_range(), bottom - height..=bottom)
@@ -42,15 +46,18 @@ impl Places {
         let spare = room.height() - (COVERS[0] + GAP + BUTTONS);
         let [low, high] = WAVES.map(|height| height + GAP);
         let has_facts = spare >= low + LINE + GAP;
+        let has_habits = spare >= low + LINE + STARS + 2.0 * GAP;
         let wave = match spare {
             _ if spare < low => None,
-            _ if spare < high + LINE + GAP => Some(WAVES[0]),
+            _ if spare < high + LINE + STARS + 2.0 * GAP => Some(WAVES[0]),
             _ => Some(WAVES[1]),
         };
         // From the bottom up; the cover takes what is left.
         let buttons = row(room.bottom(), BUTTONS);
-        let facts = has_facts.then(|| row(buttons.top() - GAP, LINE));
-        let last = facts.unwrap_or(buttons);
+        let habits = has_habits.then(|| row(buttons.top() - GAP, STARS));
+        let last = habits.unwrap_or(buttons);
+        let facts = has_facts.then(|| row(last.top() - GAP, LINE));
+        let last = facts.unwrap_or(last);
         let wave = wave.map(|height| row(last.top() - GAP, height));
         let last = wave.unwrap_or(last);
         let left = room.with_max_y(last.top() - GAP);
@@ -70,6 +77,7 @@ impl Places {
             texts,
             wave,
             facts,
+            habits,
             buttons,
         }
     }
@@ -143,6 +151,20 @@ impl Library {
             }
         }
 
+        let mut rated = None;
+        if let Some(place) = places.habits {
+            let mut stars = ui.new_child(egui::UiBuilder::new().max_rect(place));
+            rated = show_stars(&mut stars, details.rating);
+            let count = details.all_plays();
+            if count > 0 {
+                let place = place.with_min_x(place.left() + rating::WIDTH + 2.0 * GAP);
+                let text = counted(count, "play");
+                write(ui, place, &text, DIM);
+                let said = style::say(ui, place, "plays", &text);
+                said.on_hover_text(plays(&details));
+            }
+        }
+
         let layout = egui::Layout::left_to_right(egui::Align::Center);
         let place = egui::UiBuilder::new()
             .max_rect(places.buttons)
@@ -165,6 +187,9 @@ impl Library {
                 asked = Some(deck);
             }
         }
+        if let Some(stars) = rated {
+            self.rate(&entry.key, stars);
+        }
         asked
     }
 }
@@ -181,7 +206,13 @@ mod tests {
             let places = Places::new(room);
             let Places { cover, texts, .. } = places;
             let mut all = vec![cover, texts, places.buttons];
-            all.extend(places.wave.into_iter().chain(places.facts));
+            all.extend(
+                places
+                    .wave
+                    .into_iter()
+                    .chain(places.facts)
+                    .chain(places.habits),
+            );
             for (index, one) in all.iter().enumerate() {
                 assert!(room.expand(0.01).contains_rect(*one), "{height}: {one}");
                 assert!(one.is_positive(), "{height}: {one}");

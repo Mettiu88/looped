@@ -325,6 +325,7 @@ fn old_tracks_get_their_key() {
             ALTER TABLE track DROP COLUMN key;
             ALTER TABLE track DROP COLUMN rough_bpm;
             ALTER TABLE track DROP COLUMN wave;
+            ALTER TABLE track DROP COLUMN rating;
             DROP TABLE playlist;
             DROP TABLE playlist_track;
             DROP TABLE night;

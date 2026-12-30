@@ -5,6 +5,7 @@ mod details;
 mod folder;
 mod lists;
 mod panel;
+mod rating;
 mod serato;
 mod view;
 
@@ -253,7 +254,10 @@ impl Library {
             name: String::new(),
             drop_hint: None,
             serato: None,
-            details: AllDetails::new(std::mem::take(&mut saved.files)),
+            details: AllDetails::new(
+                std::mem::take(&mut saved.files),
+                std::mem::take(&mut saved.ratings),
+            ),
             wants_details: true,
             columns: Columns::default(),
             covers: Covers::default(),
@@ -784,6 +788,11 @@ fn value(
         Column::Length => details.seconds.map(hundredths),
         Column::Year => details.year.map(|year| Value::Number(year.into())),
         Column::Added => details.added.map(Value::Number),
+        Column::Rating => details.rating.map(|stars| Value::Number(stars.into())),
+        Column::Plays => Some(details.all_plays())
+            .filter(|plays| *plays > 0)
+            .map(|plays| Value::Number(plays.into())),
+        Column::LastPlayed => details.last_played.map(Value::Number),
     }
 }
 

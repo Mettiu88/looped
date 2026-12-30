@@ -20,6 +20,9 @@ pub enum Column {
     Comment,
     Added,
     Wave,
+    Rating,
+    Plays,
+    LastPlayed,
 }
 
 /// The title takes what the others leave, and never less than this if some can give way.
@@ -32,7 +35,7 @@ const COVER: f32 = 32.0;
 
 impl Column {
     /// From left to right.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Cover,
         Self::Title,
         Self::Artist,
@@ -42,17 +45,23 @@ impl Column {
         Self::Bpm,
         Self::Key,
         Self::Length,
+        Self::Rating,
         Self::Year,
         Self::Comment,
+        Self::Plays,
+        Self::LastPlayed,
         Self::Added,
     ];
     /// The ones that matter least first.
-    const GIVE_WAY: [Self; 8] = [
+    const GIVE_WAY: [Self; 11] = [
         Self::Comment,
         Self::Added,
+        Self::LastPlayed,
+        Self::Plays,
         Self::Year,
         Self::Album,
         Self::Genre,
+        Self::Rating,
         Self::Length,
         Self::Wave,
         Self::Artist,
@@ -72,6 +81,9 @@ impl Column {
             Self::Comment => "Comment",
             Self::Added => "Added",
             Self::Wave => "Wave",
+            Self::Rating => "Rating",
+            Self::Plays => "Plays",
+            Self::LastPlayed => "Last played",
         }
     }
 
@@ -88,12 +100,13 @@ impl Column {
         match self {
             Self::Cover => COVER,
             Self::Title => TITLE,
-            Self::Wave => 100.0,
-            Self::Artist | Self::Album => 140.0,
+            Self::Wave => 84.0,
+            Self::Artist | Self::Album => 120.0,
             Self::Comment => 180.0,
             Self::Genre => 90.0,
-            Self::Added => 92.0,
-            Self::Bpm | Self::Key | Self::Length => 58.0,
+            Self::Added | Self::LastPlayed => 92.0,
+            Self::Rating => 60.0,
+            Self::Bpm | Self::Key | Self::Length | Self::Plays => 58.0,
             Self::Year => 56.0,
         }
     }
@@ -118,6 +131,7 @@ impl Default for Columns {
                 Column::Genre,
                 Column::Wave,
                 Column::Length,
+                Column::Rating,
             ],
             widths: Vec::new(),
         }

@@ -11,6 +11,8 @@ pub enum Icon {
     CuePoint,
     Headphones,
     Stars,
+    /// With five points, for a rating.
+    Star,
     Sync,
     Lock,
     Load,
@@ -91,6 +93,23 @@ pub fn paint(painter: &Painter, icon: Icon, centre: Pos2, size: f32, colour: Col
         Icon::Stars => {
             star(9.5, 10.5, 8.5);
             star(18.5, 18.5, 4.5);
+        }
+        Icon::Star => {
+            for point in 0..5 {
+                let middle = PI * (0.4 * point as f32 - 0.5);
+                // Around a centre a little low, or it would look high.
+                let at = |angle: f32, far: f32| {
+                    let (sin, cos) = angle.sin_cos();
+                    (12.0 + cos * far, 13.0 + sin * far)
+                };
+                // They overlap, so that nothing is seen between them.
+                shape(&[
+                    at(middle + PI, 2.0),
+                    at(middle - PI / 5.0, 5.0),
+                    at(middle, 11.5),
+                    at(middle + PI / 5.0, 5.0),
+                ]);
+            }
         }
         Icon::Sync => {
             arc((12.0, 12.0), 7.5, PI * 1.05, PI * 1.7, 2.5);

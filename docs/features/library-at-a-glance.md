@@ -1,7 +1,5 @@
 # Library at a glance
 
-> **Work in progress.** Still to come: ratings and plays, with their columns and their place in the panel (GLA-7 and 8). Everything else is ready.
-
 ## What it does
 
 Makes a track easy to recognise and to judge before it is loaded: cover, shape of the sound, length, year, comment, how much you like it and how often you play it. The columns are chosen by the user, and a panel shows the selected track in large. It adds to the [library](library.md) and to the [library for the night](library-for-the-night.md).
@@ -49,8 +47,8 @@ Makes a track easy to recognise and to judge before it is loaded: cover, shape o
 
 ### Ratings and plays
 
-- **Rating:** a click on the stars in the panel, or a right click on a track. The same star again takes the rating away. The one of Serato is not read.
-- **Plays:** how many times the track [counted as played](library-for-the-night.md#already-played), at most once a night, plus those counted by Serato. Under the mouse the two are told apart.
+- **Rating:** a click on the stars in the panel, or a right click on a track. The same star again takes the rating away. The one of Serato is not read. A list sorted by rating does not move while its tracks are rated: it is put in order again the next time it is opened, sorted or searched.
+- **Plays:** how many times the track [counted as played](library-for-the-night.md#already-played), at most once a night, plus those counted by Serato. Under the mouse the two are told apart, with the date of the last one in looped.
 - **Last played:** the date of the last night of looped in which it was played.
 - Nights before this version count too. **Not played** takes its night away.
 - They belong to the track, whatever list it is in, and are found by its path: a file that is moved loses them.
@@ -61,7 +59,7 @@ Changing the tags of the files, ratings of Serato, covers from the internet or f
 
 ## Acceptance criteria
 
-The tests are in `crates/looped/tests/e2e/library_at_a_glance.rs`. Those of what is still to come will be added with it.
+The tests are in `crates/looped/tests/e2e/library_at_a_glance.rs`.
 
 | ID | Criterion | End-to-end test |
 |---|---|---|

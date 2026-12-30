@@ -1,5 +1,5 @@
-//! Length, year, comment and date of the tracks: what the files say, read in the background and
-//! remembered, and what Serato says. See `docs/features/library-at-a-glance.md`.
+//! What is known of the tracks besides their titles: what the files say, read in the background and
+//! remembered, what Serato says, and what the user did with them in looped. See `docs/features/library-at-a-glance.md`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -36,6 +36,7 @@ pub struct Written {
     pub comment: String,
     /// In seconds since 1970.
     pub added: Option<i64>,
+    pub plays: u32,
 }
 
 /// What is shown of a track.
@@ -45,6 +46,18 @@ pub struct Details<'a> {
     pub year: Option<u16>,
     pub comment: &'a str,
     pub added: Option<i64>,
+    /// From 1 to 5.
+    pub rating: Option<u8>,
+    /// In how many nights it was played, and how many times in Serato.
+    pub plays: [u32; 2],
+    /// In looped, in seconds since 1970.
+    pub last_played: Option<i64>,
+}
+
+impl Details<'_> {
+    pub fn all_plays(&self) -> u32 {
+        self.plays[0].saturating_add(self.plays[1])
+    }
 }
 
 /// A file to be read, if it is not as it was.
@@ -71,13 +84,18 @@ pub struct AllDetails {
     serato: HashMap<String, Written>,
     /// The comments that are shown, simplified to be searched.
     comments: HashMap<String, String>,
+    /// Those of looped, from 1 to 5.
+    ratings: HashMap<String, u8>,
+    /// When each track was played, once for each night, from the oldest.
+    nights: HashMap<String, Vec<i64>>,
     reading: Option<Reading>,
 }
 
 impl AllDetails {
-    pub fn new(files: HashMap<String, FileInfo>) -> Self {
+    pub fn new(files: HashMap<String, FileInfo>, ratings: HashMap<String, u8>) -> Self {
         let mut details = Self {
             files,
+            ratings,
             ..Default::default()
         };
         details.prepare_comments();
@@ -87,6 +105,28 @@ impl AllDetails {
     pub fn set_serato(&mut self, written: HashMap<String, Written>) {
         self.serato = written;
         self.prepare_comments();
+    }
+
+    /// The same rating again takes it away. Returns the new one.
+    pub fn rate(&mut self, key: &str, stars: u8) -> Option<u8> {
+        if self.ratings.get(key) == Some(&stars) {
+            self.ratings.remove(key);
+            return None;
+        }
+        self.ratings.insert(key.into(), stars);
+        Some(stars)
+    }
+
+    /// Once for each night, after those before.
+    pub fn was_played(&mut self, key: String, seconds: i64) {
+        self.nights.entry(key).or_default().push(seconds);
+    }
+
+    /// In the last night in which it was.
+    pub fn was_not_played(&mut self, key: &str) {
+        if let Some(nights) = self.nights.get_mut(key) {
+            nights.pop();
+        }
     }
 
     fn prepare_comments(&mut self) {
@@ -109,6 +149,7 @@ impl AllDetails {
             file.map(|file| &*file.comment),
         ];
         let mut comments = comments.into_iter().flatten();
+        let nights = self.nights.get(key).map_or(&[][..], Vec::as_slice);
         Details {
             // Serato rounds it, or does not know it.
             seconds: file
@@ -123,6 +164,12 @@ impl AllDetails {
             added: serato
                 .and_then(|written| written.added)
                 .or(file.map(|file| file.seen)),
+            rating: self.ratings.get(key).copied(),
+            plays: [
+                nights.len() as u32,
+                serato.map_or(0, |written| written.plays),
+            ],
+            last_played: nights.last().copied(),
         }
     }
 
@@ -291,7 +338,7 @@ mod tests {
             comment: "from the file".into(),
             ..Default::default()
         };
-        let mut all = AllDetails::new([("a".into(), file)].into());
+        let mut all = AllDetails::new([("a".into(), file)].into(), HashMap::new());
         let details = all.by_key("a");
         assert_eq!((details.year, details.added), (Some(2_001), Some(10)));
         let written = Written {
@@ -299,12 +346,34 @@ mod tests {
             year: Some(1_998),
             comment: String::new(),
             added: Some(5),
+            plays: 4,
         };
         all.set_serato([("a".into(), written)].into());
         let details = all.by_key("a");
         assert_eq!((details.year, details.added), (Some(1_998), Some(5)));
         assert_eq!(details.seconds, Some(61.5));
         assert_eq!(details.comment, "from the file");
+    }
+
+    #[test]
+    fn plays_are_those_of_both() {
+        let mut all = AllDetails::default();
+        let written = Written {
+            plays: 4,
+            ..Default::default()
+        };
+        all.set_serato([("a".into(), written)].into());
+        let plays = |all: &AllDetails| (all.by_key("a").plays, all.by_key("a").last_played);
+        assert_eq!(plays(&all), ([0, 4], None));
+        all.was_played("a".into(), 10);
+        all.was_played("a".into(), 20);
+        assert_eq!(plays(&all), ([2, 4], Some(20)));
+        // The night before is the last one again.
+        all.was_not_played("a");
+        assert_eq!(plays(&all), ([1, 4], Some(10)));
+        all.was_not_played("a");
+        all.was_not_played("a");
+        assert_eq!(plays(&all), ([0, 4], None));
     }
 
     #[test]

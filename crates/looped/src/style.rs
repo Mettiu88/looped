@@ -262,9 +262,23 @@ pub fn mixed(from: Color32, to: Color32, part: f32) -> Color32 {
 }
 
 /// Something drawn by hand, that says what it is to tests and screen readers.
-pub fn say(ui: &egui::Ui, rect: Rect, id: impl std::hash::Hash + std::fmt::Debug, text: &str) {
+pub fn say(
+    ui: &egui::Ui,
+    rect: Rect,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    text: &str,
+) -> egui::Response {
     let response = ui.interact(rect, ui.scope_id().with(id), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    response
+}
+
+/// Stars from the left of a place, as many as a rating.
+pub fn stars(painter: &Painter, rect: Rect, count: u8, size: f32, colour: Color32) {
+    for star in 0..count {
+        let centre = rect.left_center() + vec2((f32::from(star) + 0.5) * size, 0.0);
+        icons::paint(painter, Icon::Star, centre, size, colour);
+    }
 }
 
 /// A cover, or a disc for the tracks that have none.

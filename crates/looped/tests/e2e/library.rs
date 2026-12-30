@@ -17,7 +17,7 @@ const SCHEMA: &str = "
     CREATE TABLE asset (id INTEGER PRIMARY KEY, location_id INTEGER, portable_id TEXT,
         type TEXT, name TEXT, artist TEXT, album TEXT, genre TEXT, bpm REAL,
         key TEXT, is_missing INTEGER, year TEXT, comments TEXT, time_added INTEGER,
-        length_ms INTEGER, length_sec INTEGER);
+        length_ms INTEGER, length_sec INTEGER, dj_play_count INTEGER);
     CREATE TABLE container (id INTEGER PRIMARY KEY, parent_id INTEGER, name TEXT,
         type INTEGER, list_order INTEGER, space_id INTEGER);
     CREATE TABLE location_container (id INTEGER PRIMARY KEY, container_id INTEGER,
@@ -48,6 +48,7 @@ pub struct Song<'a> {
     /// In seconds since 1970. 0 if it is not known.
     pub added: i64,
     pub seconds: Option<i64>,
+    pub plays: Option<i64>,
 }
 
 impl FakeSerato {
@@ -87,8 +88,8 @@ impl FakeSerato {
             .collect();
         let relative = relative.display().to_string().replace('\\', "/");
         let insert = "INSERT INTO asset (location_id, portable_id, type, name, artist, album, genre, bpm, key, is_missing,
-                year, comments, time_added, length_sec)
-            VALUES (1, ?, 'audio', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)";
+                year, comments, time_added, length_sec, dj_play_count)
+            VALUES (1, ?, 'audio', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)";
         let values = params![
             relative,
             song.title,
@@ -100,10 +101,26 @@ impl FakeSerato {
             song.year,
             song.comment,
             song.added,
-            song.seconds
+            song.seconds,
+            song.plays
         ];
         self.database.execute(insert, values).unwrap();
         self.database.last_insert_rowid()
+    }
+
+    /// How many times Serato says that a file was played.
+    pub fn set_plays(&self, file: &Path, plays: i64) {
+        let name = file.file_name().unwrap().to_string_lossy();
+        let folder = file
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy();
+        let change = "UPDATE asset SET dj_play_count = ?1 WHERE portable_id LIKE '%' || ?2";
+        let end = format!("{folder}/{name}");
+        let changed = self.database.execute(change, params![plays, end]).unwrap();
+        assert_eq!(changed, 1);
     }
 
     /// Many tracks, each with its file and its number.

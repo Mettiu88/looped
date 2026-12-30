@@ -20,7 +20,7 @@ use crate::waveform::Wave;
 
 const FILE: &str = "looped.sqlite";
 /// To be increased with every change of the tables.
-const VERSION: i64 = 9;
+const VERSION: i64 = 10;
 /// Since version 1.
 const TRACKS: &str = "
     CREATE TABLE track (
@@ -111,6 +111,9 @@ const FILES: &str = "
 /// Since version 9. The columns of the wave shown in the library, three bytes each.
 const WAVES: &str = "ALTER TABLE track ADD COLUMN wave BLOB;";
 
+/// Since version 10. From 1 to 5, or missing.
+const RATINGS: &str = "ALTER TABLE track ADD COLUMN rating INTEGER;";
+
 pub struct Database {
     connection: Connection,
 }
@@ -159,6 +162,7 @@ impl Database {
                 ROUGH_BPM,
                 FILES,
                 WAVES,
+                RATINGS,
             ];
             for (since, tables) in (1..).zip(all) {
                 if version < since {
@@ -398,10 +402,19 @@ impl Database {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Queue, playlists, nights, and what was read in the files.
+    /// By the key of the path.
+    fn ratings(&self) -> Result<HashMap<String, u8>> {
+        let query = "SELECT path, rating FROM track WHERE rating BETWEEN 1 AND 5";
+        let mut statement = self.connection.prepare(query)?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Queue, playlists, nights, ratings, and what was read in the files.
     pub fn lists(&self) -> Result<Saved> {
         let mut saved = Saved {
             files: self.files()?,
+            ratings: self.ratings()?,
             ..Default::default()
         };
         let mut statement = self
@@ -508,6 +521,11 @@ impl Database {
             }
             Change::EndNight(id) => {
                 changes.execute("UPDATE night SET ended = 1 WHERE id = ?", [id])?;
+            }
+            Change::Rating(track, stars) => {
+                let query = "INSERT INTO track (path, rating) VALUES (?1, ?2)
+                    ON CONFLICT (path) DO UPDATE SET rating = ?2";
+                changes.execute(query, params![track, stars])?;
             }
             Change::Files(files) => {
                 let query = "INSERT OR REPLACE INTO file VALUES (?, ?, ?, ?, ?, ?, ?)";
@@ -818,7 +836,23 @@ mod tests {
         database.save_wave(Path::new("song"), &wave).unwrap();
         let waves = database.waves().unwrap();
         assert_eq!(waves, [("song".into(), wave)].into());
+
+        assert!(database.lists().unwrap().ratings.is_empty());
+        for (track, stars) in [
+            ("song", Some(2)),
+            ("song", Some(5)),
+            ("other", Some(1)),
+            ("new", Some(3)),
+            ("other", None),
+        ] {
+            let change = Change::Rating(track.into(), stars);
+            database.save_change(&change).unwrap();
+        }
+        let ratings = database.lists().unwrap().ratings;
+        assert_eq!(ratings, [("song".into(), 5), ("new".into(), 3)].into());
         assert_eq!(database.all_known().unwrap()["song"].bpm, Some(128.0));
+        // A track that was only rated is still to be analysed.
+        assert!(!database.all_known().unwrap().contains_key("new"));
     }
 
     #[test]

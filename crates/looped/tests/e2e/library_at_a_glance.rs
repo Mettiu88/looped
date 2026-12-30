@@ -15,14 +15,24 @@ use crate::files::{
     AudioFile, fixture, mp3_with_cover, mp3_with_tags, new_path, picture, song_file, tone_file,
 };
 use crate::library::{FakeSerato, Song};
-use crate::support::{CONSOLE, TestApp, peak};
+use crate::night;
+use crate::support::{CONSOLE, TestApp, pass_minutes, peak};
 
 /// Wide enough for the panel of the track.
 const WIDE: [f32; 2] = [1_400.0, 1_080.0];
 
 /// The columns that can be hidden.
-const COLUMNS: [&str; 7] = [
-    "Artist", "Album", "Genre", "Length", "Year", "Comment", "Added",
+const COLUMNS: [&str; 10] = [
+    "Artist",
+    "Album",
+    "Genre",
+    "Length",
+    "Rating",
+    "Year",
+    "Comment",
+    "Plays",
+    "Last played",
+    "Added",
 ];
 
 /// The headings that are drawn, besides those that are always there.
@@ -82,11 +92,12 @@ fn columns_are_chosen_and_remembered() {
         serato.add(file, song);
     }
     let mut app = TestApp::start_with_library(&serato.places());
-    assert_eq!(headings(&app), ["Artist", "Genre", "Length"]);
+    assert_eq!(headings(&app), ["Artist", "Genre", "Length", "Rating"]);
     assert!(!app.shows("One is of 1999"));
 
     app.choose_columns(&["Year", "Added", "Genre"]);
-    assert_eq!(headings(&app), ["Artist", "Length", "Year", "Added"]);
+    let chosen = ["Artist", "Length", "Rating", "Year", "Added"];
+    assert_eq!(headings(&app), chosen);
     assert!(app.shows("One is of 1999") && !app.shows("Two is of"));
     assert!(app.shows("One was added on 2023-11-16"));
     assert!(app.shows("Two was added on 2023-11-15"));
@@ -115,12 +126,12 @@ fn columns_are_chosen_and_remembered() {
     drop(app);
 
     let mut app = TestApp::start_with_library(&serato.places());
-    assert_eq!(headings(&app), ["Artist", "Length", "Year", "Added"]);
+    assert_eq!(headings(&app), chosen);
     assert_eq!(left_edge(&app, "Artist"), artist);
     assert_eq!(order(&app), "Two Three One");
     app.right_click("Key");
     app.click("Usual columns");
-    assert_eq!(headings(&app), ["Artist", "Genre", "Length"]);
+    assert_eq!(headings(&app), ["Artist", "Genre", "Length", "Rating"]);
 }
 
 /// GLA-2
@@ -140,22 +151,29 @@ fn columns_give_way_in_a_narrow_window() {
         bpm: Some(120.0),
         key: Some("8A"),
         seconds: Some(3_700),
+        plays: Some(1_234),
     };
     serato.add(&file, song);
     let mut app = TestApp::start_with_library(&serato.places());
-    app.choose_columns(&["Album", "Year", "Comment", "Added"]);
-    let mut before = COLUMNS.len();
-    let mut fewest = before;
-    for width in [1_920.0, 1_500.0, 1_300.0, MIN_WINDOW_SIZE[0]] {
-        app.resize([width, 940.0]);
-        app.assert_everything_fits();
-        let shown = headings(&app);
-        assert!(shown.len() <= before, "{shown:?}");
-        assert!(app.shows("Artist") && app.shows("BPM") && app.shows("Key"));
-        before = shown.len();
-        fewest = fewest.min(before);
+    app.choose_columns(&["Album", "Year", "Comment", "Plays", "Last played", "Added"]);
+    // Under 1,400 there is no panel, which leaves more room to the columns.
+    let with_panel = &[2_100.0, 1_920.0, 1_500.0, WIDE[0]][..];
+    let without = &[2_100.0, 1_920.0, 1_500.0, 1_300.0, MIN_WINDOW_SIZE[0]][..];
+    for widths in [with_panel, without] {
+        let mut before = COLUMNS.len();
+        for width in widths {
+            app.resize([*width, 940.0]);
+            app.assert_everything_fits();
+            let shown = headings(&app);
+            assert!(shown.len() <= before, "{shown:?}");
+            assert!(app.shows("Artist") && app.shows("BPM") && app.shows("Key"));
+            before = shown.len();
+        }
+        assert!(before < COLUMNS.len() && !headings(&app).contains(&"Comment"));
+        app.resize([2_100.0, 940.0]);
+        assert_eq!(headings(&app), COLUMNS);
+        app.click("Track panel");
     }
-    assert!(fewest < COLUMNS.len() && !headings(&app).contains(&"Comment"));
     app.resize([1_920.0, 940.0]);
     assert_eq!(headings(&app), COLUMNS);
 }
@@ -451,6 +469,131 @@ fn the_panel_shows_the_selected_track() {
     assert!(app.shows("Selected track: One"));
 }
 
+/// GLA-7
+#[test]
+fn tracks_are_rated() {
+    let (serato, _files) = night::library();
+    let mut app = TestApp::start_with_library(&serato.places());
+    let rate = |app: &mut TestApp, title: &str, star: &str| {
+        app.right_click(&format!("{title}, Zoe"));
+        app.click(star);
+        // The menu is closed.
+        assert!(!app.shows("Rate "));
+    };
+    assert!(!app.shows("star"));
+    rate(&mut app, "Two", "Rate 3 stars");
+    rate(&mut app, "Four", "Rate 5 stars");
+    rate(&mut app, "One", "Rate 2 stars");
+    rate(&mut app, "One", "Rate 1 star");
+    for text in ["Two has 3 stars", "Four has 5 stars", "One has 1 star"] {
+        assert!(app.shows(text), "{text}");
+    }
+    assert!(!app.shows("Three has") && !app.shows("One has 2"));
+
+    // Without a rating they stay at the end in both directions.
+    let order = |app: &TestApp| app.listed().join(" ").replace(", Zoe", "");
+    app.click("Rating");
+    assert_eq!(order(&app), "One Two Four Three Five");
+    app.click("Rating A-Z");
+    assert_eq!(order(&app), "Four Two One Three Five");
+    // The list does not move under the hand.
+    app.resize(WIDE);
+    app.click("One, Zoe");
+    app.click("Rate 5 stars");
+    assert!(app.shows("One has 5 stars") && app.is_selected("Rate 5 stars"));
+    assert_eq!(order(&app), "Four Two One Three Five");
+
+    // The same star again.
+    app.click("Four, Zoe");
+    app.click("Rate 5 stars");
+    assert!(!app.shows("Four has") && !app.is_selected("Rate 5 stars"));
+    drop(app);
+
+    // It belongs to the track, whatever list it is in.
+    let mut app = TestApp::start_with_library(&serato.places());
+    assert!(app.shows("One has 5 stars") && app.shows("Two has 3 stars"));
+    assert!(!app.shows("Four has"));
+    app.click("Party (2)");
+    assert!(app.shows("Two has 3 stars") && !app.shows("One has"));
+}
+
+/// GLA-8
+#[test]
+fn plays_are_counted() {
+    let (serato, files) = night::library();
+    let more = tone_file(440.0);
+    let song = Song {
+        title: "Serato",
+        artist: "Zoe",
+        plays: Some(7),
+        ..Default::default()
+    };
+    serato.add(&more, song);
+    serato.set_plays(&files[0], 4);
+    let mut app = TestApp::start_with_library(&serato.places());
+    app.choose_columns(&["Plays", "Last played", "Genre"]);
+    assert!(app.shows("One has a play count of 4"));
+    assert!(app.shows("Serato has a play count of 7"));
+    assert!(!app.shows("Two has a play") && !app.shows("was last played"));
+
+    let new_night = |app: &mut TestApp| {
+        app.click("New night");
+        app.click("Yes, begin");
+        app.click("Serato library (6)");
+    };
+    night::play(&mut app, "One");
+    night::play(&mut app, "Two");
+    // Once for each night.
+    night::play(&mut app, "One");
+    assert!(app.shows("One has a play count of 5"));
+    assert!(app.shows("Two has a play count of 1"));
+    let first = last_played(&app, "One");
+    app.click("History (2)");
+    new_night(&mut app);
+    pass_minutes(3 * 24 * 60);
+    night::play(&mut app, "One");
+    assert!(app.shows("One has a play count of 6"));
+    let second = last_played(&app, "One");
+    assert!(second > first && last_played(&app, "Two") == first);
+    app.move_mouse_over("One has a play count of 6");
+    assert!(app.shows("2 in looped, 4 in Serato"));
+
+    let order = |app: &TestApp| app.listed().join(" ").replace(", Zoe", "");
+    app.click("Plays");
+    assert_eq!(order(&app), "Two One Serato Three Four Five");
+    app.click("Last played");
+    assert_eq!(order(&app), "Two One Three Four Five Serato");
+    drop(app);
+
+    // The nights of before are counted at the start.
+    let mut app = TestApp::start_with_library(&serato.places());
+    assert!(app.shows("One has a play count of 6"));
+    assert_eq!(last_played(&app, "One"), second);
+    app.resize(WIDE);
+    app.click("One, Zoe");
+    app.move_mouse_over("6 plays");
+    assert!(app.shows("2 in looped, 4 in Serato"));
+    assert!(app.shows(&format!("Last played in looped on {second}")));
+
+    // The night before is the last one again.
+    app.right_click("One, Zoe");
+    app.click("Not played");
+    assert!(app.shows("One has a play count of 5"));
+    assert_eq!(last_played(&app, "One"), first);
+    drop(app);
+    let app = TestApp::start_with_library(&serato.places());
+    assert!(app.shows("One has a play count of 5"));
+    assert_eq!(last_played(&app, "One"), first);
+}
+
+/// The date in the list.
+fn last_played(app: &TestApp, title: &str) -> String {
+    let start = format!("{title} was last played on ");
+    let labels = app.labels().into_iter();
+    let mut dates = labels.filter_map(|text| Some(text.strip_prefix(&start)?.to_owned()));
+    dates.next().expect("no date")
+}
+
 /// GLA-10
 #[test]
 fn a_large_library_with_covers_stays_fast() {
@@ -555,6 +698,10 @@ fn nothing_is_written_in_the_files() {
     app.wait_while("Looking for the beat...");
     app.wait_until("Large cover of Tagged");
     app.wait_until("Cover on deck A");
+    app.click("Rate 4 stars");
+    assert!(app.shows("Tagged has 4 stars"));
+    app.click("Play A");
+    app.sleep(31.0);
     drop(app);
     assert!(before == state());
 }
@@ -631,6 +778,9 @@ fn the_data_of_an_older_version_stays() {
     assert!(app.shows("Old is in 8A"));
     // And what is new works on them.
     app.wait_until("Old lasts 0:02");
+    app.choose_columns(&["Plays", "Last played", "Genre"]);
+    assert!(app.shows("Old has a play count of 1"));
+    assert!(app.shows("Old was last played on 2023-11-1"));
     app.click("Old, Zoe");
     app.click("Load A");
     app.wait_for_loading();

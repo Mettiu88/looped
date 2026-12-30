@@ -9,6 +9,7 @@ What changes for who uses looped. Versions follow [Semantic Versioning](https://
 - The library shows the length of the tracks, and can show year, comment and date of addition. A right click on the headings chooses the columns, and dragging their edges changes the width. The album is hidden at first.
 - Covers in the library and on the decks, and the wave of each track in the list. Press **Analyse** once more to draw the waves of the tracks you had already analysed: BPM, key and your corrections stay.
 - A panel on the right of the library shows the selected track in large, with buttons to load it. It needs a window at least 1400 points wide, and a button hides it.
+- Rate your tracks from one to five stars, in the panel or with a right click. Two more columns say how many times you played a track, Serato included, and when was the last one: past nights already count. Nothing is written in your files.
 - The search looks in the comments too.
 - Dragging a track inside a crate of Serato says why it does not move: only playlists can be put in order.
 

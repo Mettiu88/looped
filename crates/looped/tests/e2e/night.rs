@@ -54,7 +54,7 @@ pub fn load(app: &mut TestApp, title: &str, deck: &str) {
 }
 
 /// Plays a track on deck A until it counts, and pauses it.
-fn play(app: &mut TestApp, title: &str) {
+pub fn play(app: &mut TestApp, title: &str) {
     load(app, title, "A");
     app.click("Play A");
     app.sleep(31.0);
