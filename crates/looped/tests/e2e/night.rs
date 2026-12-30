@@ -395,6 +395,36 @@ fn a_source_is_copied_to_a_playlist() {
     assert!(app.shows("From a folder (1)"));
 }
 
+/// NGT-13
+#[test]
+fn a_crate_says_why_it_cannot_be_reordered() {
+    let (serato, _files) = library();
+    let mut app = TestApp::start_with_library(&serato.places());
+    let notice = "Serato crate: to reorder it, make a playlist";
+    let drag = |app: &mut TestApp, from: &str, to: &str| {
+        let [from, to] = [from, to].map(|title| app.around(&row(title), 0.0, 0.0));
+        app.mouse_down(from);
+        app.move_mouse(from + (to - from) / 4.0);
+        app.move_mouse(to);
+        app.update();
+        let is_told = app.draws(notice);
+        app.mouse_up(to);
+        app.update();
+        is_told
+    };
+    app.click("Party (2)");
+    assert!(drag(&mut app, "Four", "Two"));
+    assert_eq!(listed(&app), ["Four", "Two"]);
+    assert!(!app.draws(notice));
+    // The whole library is not a list that somebody has put in order.
+    app.click("Serato library (5)");
+    assert!(!drag(&mut app, "One", "Three"));
+    // In a playlist there is nothing to explain: the track moves.
+    app.click("Party (2)");
+    new_playlist(&mut app, "Mine", "With the 2 tracks listed");
+    assert!(!drag(&mut app, "Two", "Four"));
+}
+
 /// NGT-8
 #[test]
 fn a_past_night_is_copied_to_a_playlist() {

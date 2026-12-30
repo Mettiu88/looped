@@ -30,6 +30,7 @@ Three values in this sheet, 30 seconds, 6 hours and 6%, can be changed in the [p
 - Tracks are added by dragging them onto its name or with a right click, from any source, and removed with a right click. The same track is there only once.
 - They are put in order by dragging them, when the list is in its own order and nothing is being searched. A click on a column sorts what is shown, without changing the playlist; a third click goes back to its own order.
 - A crate of Serato, a folder or a past night can be copied to a new playlist: open it, press New playlist and choose **With the tracks listed**. With a search or Matches on, only the tracks in sight are copied. **The library of Serato is only read**, as always: a playlist of looped does not appear in Serato.
+- For the same reason a crate cannot be put in order: dragging a track over the others says to make a playlist.
 - Every change is saved at once.
 
 ### Matches
@@ -68,3 +69,4 @@ The tests are in `crates/looped/tests/e2e/night.rs`.
 | NGT-10 | Without a deck to compare with, Matches says why and hides nothing | `matches_need_a_playing_deck` |
 | NGT-11 | The files of Serato are identical after all this | `serato_files_stay_as_they_were` |
 | NGT-12 | A new night can be started by hand, and keeps queue and playlists | `a_new_night_can_be_started_by_hand` |
+| NGT-13 | A crate of Serato says why its tracks cannot be put in order | `a_crate_says_why_it_cannot_be_reordered` |

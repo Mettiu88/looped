@@ -417,6 +417,10 @@ impl Library {
         let is_night = source.is_some_and(|source| !source.times.is_empty());
         let is_whole = source.is_some_and(|source| source.tracks.len() == count);
         let can_move = list.is_some() && order.is_none() && is_whole;
+        // Crates look like playlists, but their order belongs to Serato.
+        let is_crate = source.is_some_and(|source| {
+            matches!(source.kind, Kind::Serato) && source.name != super::serato::WHOLE
+        });
         let (mut choice, mut moved) = (None, None);
         scroll.show_rows(ui, ROW_HEIGHT, count, |ui, rows: Range<usize>| {
             for row in rows {
@@ -461,6 +465,12 @@ impl Library {
                 show_badges(ui, rect, DeckId::ALL.into_iter().filter(is_here).collect());
                 if entry.exists {
                     response.dnd_set_drag_payload(Dragged::from(&entry.path));
+                }
+                if is_crate
+                    && let Some(path) = response.dnd_hover_payload::<Dragged>()
+                    && *path != entry.path
+                {
+                    self.drop_hint = Some("Serato crate: to reorder it, make a playlist".into());
                 }
                 if can_move && response.dnd_hover_payload::<Dragged>().is_some() {
                     let pointer = ui.ctx().pointer_latest_pos().unwrap_or(rect.min);

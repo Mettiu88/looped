@@ -1243,6 +1243,15 @@ impl TestApp {
         other.y_range().contains(label.rect().center().y)
     }
 
+    /// Whether a text is drawn anywhere, also if screen readers are not told.
+    pub fn draws(&self, text: &str) -> bool {
+        let mut shapes = self.window.output().shapes.iter();
+        shapes.any(|shape| match &shape.shape {
+            Shape::Text(drawn) => drawn.galley.text() == text,
+            _ => false,
+        })
+    }
+
     /// Every colour drawn in the place of a control.
     pub fn colours(&self, name: &str) -> Vec<Color32> {
         let rect = self.place(name);
