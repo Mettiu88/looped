@@ -1,6 +1,6 @@
 # Library
 
-`crates/looped/src/library/` finds the user's music and shows it. What the user sees is described in the feature sheets of the [library](../features/library.md) and of the [library for the night](../features/library-for-the-night.md), and in the one of the [library at a glance](../features/library-at-a-glance.md).
+`crates/looped/src/library/` finds the user's music and shows it. What the user sees is described in the feature sheets of the [library](../features/library.md) and of the [library for the night](../features/library-for-the-night.md), and in the one of the [library at a glance](../features/library-at-a-glance.md). Hearing a track without a deck has [its own](../features/prelisten.md).
 
 | File | Contents |
 |---|---|
@@ -11,6 +11,7 @@
 | `panel.rs` | The panel with the selected track in large |
 | `rating.rs` | The stars to rate a track, in the panel and in the menu |
 | `../covers.rs` | Reads the covers inside the files |
+| `../prelisten.rs` | The track heard in the headphones without a deck |
 | `serato.rs` | Reads the database of Serato |
 | `folder.rs` | Looks for music in a folder |
 | `view.rs` | Draws everything |
@@ -74,6 +75,18 @@ They are in the database. `playlist` and `playlist_track` hold the playlists, an
 ## Waves
 
 `Waveform::wave` is the whole track in 512 columns at most, 1.5 KB, in the column `wave` of the table `track`. Analyse makes it, since it decodes the track anyway, and so does loading on a deck. They are all read at the start. A track without one counts as not analysed: this is how those analysed by an older version get theirs. Each row draws a column of the wave for every point of its width.
+
+## Prelisten
+
+In the engine it is one more slot of the [sampler](sampler.md#in-the-engine), `prelisten`, added to the cue and never to the mix. So it cannot reach the audience or the recording, and it does not count as played, which only decks do.
+
+- A jump starts a second voice at the new point while the first one fades out. Unlike a short sound it rises from silence in 10 ms, or beginning in the middle of the music would click. If more jumps come before the old voice is gone, the last one counts.
+- The gain that brings it to the common loudness is part of that rise, so a new track never changes the level of the one that is fading.
+- The engine tells how many commands it has carried out, whether it is playing and where. As with the sampler, the window does not trust it until the number matches its own.
+
+In the window, `Prelisten` has one track at most: its path, the `Loading` that reads it as for a deck, and the place. `App::update_prelisten` compares the path with the selected one at every update, so whatever changes the selection stops it, from the mouse or from the console. At the end, or when it stops, the engine is given nothing in its place: that is what frees the memory, about 20 MB a minute.
+
+The buttons of the rows are drawn after all the rows. Otherwise one that appears would change the numbers that egui gives to the rows below it.
 
 ## Matches
 

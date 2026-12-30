@@ -8,8 +8,8 @@ use looped::audio::{Backend, Output, preferred, system::SystemAudio};
 use looped::recorder::{Recorder, SystemDisk};
 use looped_engine::{Command, DeckId, Effect, SAMPLES, Track};
 
-/// Mixes every deck through every effect, one of them scratched, and the sampler with master and headphones closed, so
-/// in silence, on the preferred device for 5 minutes, while recording, and checks for interruptions.
+/// Mixes every deck through every effect, one of them scratched, the sampler and a prelisten that jumps, with master and
+/// headphones closed, so in silence, on the preferred device for 5 minutes, while recording, and checks for interruptions.
 #[test]
 #[ignore = "needs an audio device and takes 5 minutes"]
 fn device_runs_without_dropouts() {
@@ -43,6 +43,7 @@ fn device_runs_without_dropouts() {
         output.send(Command::LoadSample(slot, Some(sound.clone())));
         output.send(Command::PlaySample(slot, true));
     }
+    output.send(Command::Prelisten(Some(track.clone()), 1.0));
     // The other deck goes back and forth under a hand.
     output.send(Command::Seek(DeckId::B, 60.0));
     output.send(Command::Hold(DeckId::B, true));
@@ -57,6 +58,7 @@ fn device_runs_without_dropouts() {
     let (start, audio_start) = (Instant::now(), output.seconds());
     let mut last = (start, audio_start);
     let mut dragged = start;
+    let mut jumps = 0;
     let mut longest_stall = Duration::ZERO;
     while start.elapsed() < Duration::from_secs(300) {
         std::thread::sleep(Duration::from_millis(1));
@@ -67,6 +69,10 @@ fn device_runs_without_dropouts() {
         if elapsed >= 1.0 / 60.0 {
             dragged = Instant::now();
             output.send(Command::Drag(DeckId::B, speed * elapsed, elapsed as f32));
+        }
+        if start.elapsed().as_secs() > jumps {
+            jumps += 1;
+            output.send(Command::SeekPrelisten((jumps % 200) as f64));
         }
         let audio = output.seconds();
         if audio != last.1 {
@@ -100,6 +106,7 @@ fn device_runs_without_dropouts() {
             .is_some_and(|position| position < 1.2)
     );
     assert!(output.is_scratching(DeckId::B));
+    assert!(matches!(output.prelisten(), Some(Some(_))));
     assert!(output.take_levels().decks.iter().all(|level| *level > 0.0));
     assert_eq!(output.dropouts(), 0);
     assert!(drift.abs() < 0.1, "audio and clock differ by {drift} s");

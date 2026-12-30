@@ -1,21 +1,21 @@
 //! The panel on the right of the list, with the selected track in large.
 
-use eframe::egui::{self, Rect, vec2};
-use looped_engine::DeckId;
-
 use super::details::length;
 use super::rating::{self, counted, plays, show_stars};
-use super::view::write;
+use super::view::{Around, Request, write};
 use super::{Library, track_key, written_bpm};
 use crate::covers::Size;
 use crate::icons::Icon;
 use crate::style::{self, Button, DIM, INK};
 use crate::waveform_view;
+use eframe::egui::{self, Rect, Sense, Stroke, WidgetInfo, vec2};
 
 pub const WIDTH: f32 = 260.0;
 const GAP: f32 = 6.0;
 const LINE: f32 = 18.0;
 const BUTTONS: f32 = 26.0;
+/// Width of the button with the headphones.
+const PRELISTEN: f32 = 40.0;
 const STARS: f32 = rating::SIZE;
 /// Of the wave: where there is little room, and otherwise.
 const WAVES: [f32; 2] = [24.0, 40.0];
@@ -84,8 +84,7 @@ impl Places {
 }
 
 impl Library {
-    /// Returns the deck to load the track on, if it was asked.
-    pub(super) fn show_panel(&mut self, ui: &mut egui::Ui, chosen: [DeckId; 2]) -> Option<DeckId> {
+    pub(super) fn show_panel(&mut self, ui: &mut egui::Ui, around: &Around) -> Option<Request> {
         let room = ui.max_rect().shrink2(vec2(8.0, 5.0));
         let Some(entry) = self.selected().cloned() else {
             let text = "Choose a track to see it here";
@@ -105,6 +104,7 @@ impl Library {
             style::say(ui, places.cover, "large cover", &text);
         }
 
+        let mut request = None;
         let details = self.details.of(&entry);
         let lines = [
             (&**title, INK),
@@ -132,6 +132,26 @@ impl Library {
                 waveform_view::small(ui.painter(), place, wave);
                 let text = format!("Large wave of {title}");
                 style::say(ui, place, "large wave", &text);
+            }
+            let heard = around.hears(&entry).map(|heard| heard.place);
+            if around.can_prelisten && entry.exists {
+                let bar = ui.interact(place, ui.scope_id().with("prelisten"), Sense::click());
+                bar.widget_info(|| {
+                    let name = "Prelisten position";
+                    WidgetInfo::slider(true, heard.unwrap_or(0.0), name)
+                });
+                if bar.clicked()
+                    && let Some(point) = bar.interact_pointer_pos()
+                {
+                    let along = (point.x - place.left()) / place.width();
+                    request = Some(Request::PrelistenFrom(f64::from(along.clamp(0.0, 1.0))));
+                }
+                bar.on_hover_text("Click to hear it from there, in the headphones");
+            }
+            if let Some(heard) = heard {
+                let x = place.left() + place.width() * heard as f32;
+                let stroke = Stroke::new(2.0, INK);
+                ui.painter().vline(x, place.y_range(), stroke);
             }
         }
 
@@ -171,9 +191,17 @@ impl Library {
             .layout(layout);
         let mut ui = ui.new_child(place);
         ui.spacing_mut().item_spacing.x = GAP;
-        let size = vec2((places.buttons.width() - GAP) / 2.0, BUTTONS);
-        let mut asked = None;
-        for deck in chosen {
+        let prelisten = Button {
+            name: "Prelisten".into(),
+            size: vec2(PRELISTEN, BUTTONS),
+            ..around.prelisten_button(&entry)
+        };
+        if prelisten.show(&mut ui).clicked() {
+            request = Some(Request::Prelisten);
+        }
+        let room = places.buttons.width() - PRELISTEN - 2.0 * GAP;
+        let size = vec2(room / 2.0, BUTTONS);
+        for deck in around.chosen {
             let load = Button {
                 name: format!("Load on deck {deck:?}"),
                 hint: "puts there the track of this panel",
@@ -184,13 +212,13 @@ impl Library {
                 ..Default::default()
             };
             if load.show(&mut ui).clicked() {
-                asked = Some(deck);
+                request = Some(Request::Load(deck));
             }
         }
         if let Some(stars) = rated {
             self.rate(&entry.key, stars);
         }
-        asked
+        request
     }
 }
 

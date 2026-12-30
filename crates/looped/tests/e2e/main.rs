@@ -21,6 +21,7 @@ mod mixtrack_pro_fx;
 mod night;
 mod output_device;
 mod preferences;
+mod prelisten;
 mod ready_made_sounds;
 mod recording;
 mod sampler;

@@ -20,6 +20,7 @@ What tests cannot verify: sound, feel, a real console. Use a sound card with fou
 |---|---|
 | Endurance test, see [testing](testing.md) | No dropouts, no drift |
 | Mix ten tracks from the console, with headphones | No clicks or gaps, the headphones play only what is cued |
+| Prelisten a few tracks during a mix, jumping on their waves | They are only in the headphones, without clicks, and the mix is not disturbed |
 | Scratch on a deck, with the sharp crossfader too | The sound follows the hand without delay |
 | Scratch with the mouse, on the jog wheel and on the waveform, in a window as wide as the screen and in a narrow one | It sounds smooth, and follows the hand |
 | On a laptop, open looped for the first time and use it with the trackpad | The window fits in the screen, and every control can be taken easily |

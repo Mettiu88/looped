@@ -209,8 +209,8 @@ pub struct Library {
     analysed: HashMap<String, Known>,
     /// Why there is nothing from Serato, or why the folders cannot be saved.
     message: Option<String>,
-    /// How the last analysis went, until another source is chosen.
-    pub analysis_ended: Option<String>,
+    /// How the last analysis went, or why a track cannot be heard, until another source is chosen.
+    pub notice: Option<String>,
     source: usize,
     /// The last source chosen, to find it again.
     wanted: PathBuf,
@@ -265,7 +265,7 @@ impl Library {
             shows_panel: true,
             analysed,
             message: None,
-            analysis_ended: None,
+            notice: None,
             source: 0,
             wanted: PathBuf::new(),
             search: String::new(),
@@ -452,7 +452,7 @@ impl Library {
         let source = self.sources.get(index);
         self.wanted = source.map_or(PathBuf::new(), Source::key);
         self.own_order = None;
-        self.analysis_ended = None;
+        self.notice = None;
         self.selected = None;
         self.reveal = true;
         self.list();
@@ -605,6 +605,11 @@ impl Library {
     /// The selected track, if it is in the list.
     pub fn selected(&self) -> Option<&Arc<Entry>> {
         self.selected_row().map(|row| self.shown_track(row))
+    }
+
+    /// Also if the search leaves it out of the list. None as soon as another source is open.
+    pub fn selected_path(&self) -> Option<&Path> {
+        self.selected.as_deref()
     }
 
     /// The browse knob was turned, at a time in seconds.

@@ -24,6 +24,7 @@ mod pads;
 mod pickup;
 pub mod points;
 pub mod preferences;
+pub mod prelisten;
 pub mod recorder;
 pub mod sampler;
 pub mod serato_tags;

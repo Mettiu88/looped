@@ -1,4 +1,4 @@
-//! Short sounds played over the mix.
+//! Short sounds played over the mix, and what is heard only in the headphones without a deck.
 
 use std::sync::Arc;
 
@@ -21,6 +21,25 @@ pub struct SampleProgress {
     pub playing: bool,
 }
 
+/// The same for the track that is prelistened.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PrelistenProgress {
+    pub commands: u32,
+    pub playing: bool,
+    /// In seconds.
+    pub position: f64,
+}
+
+/// How a voice has to begin.
+struct Start {
+    looped: bool,
+    /// In seconds of the sound.
+    position: f64,
+    /// The level to rise to, or None to begin as it is: rising would take away the attack of a
+    /// short sound.
+    rise: Option<f32>,
+}
+
 /// A sound being played.
 struct Voice {
     /// In frames of the sound.
@@ -38,8 +57,8 @@ struct Slot {
     /// The previous sound, until someone takes it away.
     replaced: Option<Arc<Track>>,
     voice: Option<Voice>,
-    /// Asked to play, from the beginning, when the voice is silent.
-    waiting: Option<bool>,
+    /// Asked to play, when the voice is silent.
+    waiting: Option<Start>,
     /// The voice that was interrupted by the current one.
     leaving: Option<Voice>,
     volume: Ramp,
@@ -52,8 +71,21 @@ pub struct Sampler {
     slots: [Slot; SAMPLES],
     /// A sound that is tried before it is put in a slot.
     trial: Slot,
+    /// A whole track, heard without a deck.
+    prelisten: Slot,
+    prelisten_gain: f32,
+    prelisten_commands: u32,
     pub volume: Ramp,
     pub cue: Ramp,
+}
+
+impl Start {
+    /// Once, from the first frame.
+    const AT_ONCE: Self = Self {
+        looped: false,
+        position: 0.0,
+        rise: None,
+    };
 }
 
 impl Voice {
@@ -139,18 +171,24 @@ impl Slot {
         self.change();
         if self.leaving.is_none()
             && self.next.is_none()
-            && let Some(looped) = self.waiting.take()
-            && self.track.is_some()
+            && let Some(start) = self.waiting.take()
+            && let Some(track) = &self.track
         {
             if let Some(mut voice) = self.voice.take() {
                 voice.fade.set(0.0);
                 self.leaving = Some(voice);
             }
             self.voice = Some(Voice {
-                position: 0.0,
-                looped,
-                // It begins as it is: fading in would take away its attack.
-                fade: Ramp::new(1.0, 1.0, sample_rate),
+                position: start.position * f64::from(track.sample_rate()),
+                looped: start.looped,
+                fade: match start.rise {
+                    None => Ramp::new(1.0, 1.0, sample_rate),
+                    Some(level) => {
+                        let mut fade = Ramp::new(0.0, level, sample_rate);
+                        fade.set(level);
+                        fade
+                    }
+                },
             });
         }
         let mut sum = [0.0; 2];
@@ -181,6 +219,9 @@ impl Sampler {
             interpolator: Interpolator::new(),
             slots: std::array::from_fn(|_| Slot::new(sample_rate)),
             trial: Slot::new(sample_rate),
+            prelisten: Slot::new(sample_rate),
+            prelisten_gain: 1.0,
+            prelisten_commands: 0,
             volume: Ramp::new(1.0, 1.0, sample_rate),
             cue: Ramp::new(0.0, 1.0, sample_rate),
         }
@@ -197,13 +238,60 @@ impl Sampler {
     /// Plays a sound once, instead of the one that was being tried. With nothing it stops.
     pub fn try_out(&mut self, track: Option<Arc<Track>>) -> Option<Arc<Track>> {
         let overtaken = self.trial.load(track);
-        self.trial.waiting = Some(false);
+        self.trial.waiting = Some(Start::AT_ONCE);
         overtaken
+    }
+
+    /// Plays a track from the beginning at a level, instead of the one before. With nothing it
+    /// stops.
+    pub fn prelisten(&mut self, track: Option<Arc<Track>>, gain: f32) -> Option<Arc<Track>> {
+        self.prelisten_commands = self.prelisten_commands.wrapping_add(1);
+        self.prelisten_gain = gain;
+        let has_track = track.is_some();
+        let overtaken = self.prelisten.load(track);
+        if has_track {
+            self.start_prelisten(0.0);
+        }
+        overtaken
+    }
+
+    /// Jumps to a time in seconds. Nothing happens if it is over.
+    pub fn seek_prelisten(&mut self, seconds: f64) {
+        self.prelisten_commands = self.prelisten_commands.wrapping_add(1);
+        if self.prelisten.is_playing() {
+            self.start_prelisten(seconds);
+        }
+    }
+
+    fn start_prelisten(&mut self, position: f64) {
+        self.prelisten.waiting = Some(Start {
+            looped: false,
+            position,
+            rise: Some(self.prelisten_gain),
+        });
+    }
+
+    pub fn prelisten_progress(&self) -> PrelistenProgress {
+        let slot = &self.prelisten;
+        let rate = slot.track.as_ref().map(|track| track.sample_rate());
+        let position = match (&slot.waiting, &slot.voice, rate) {
+            (Some(start), ..) => start.position,
+            (None, Some(voice), Some(rate)) => voice.position / f64::from(rate),
+            _ => 0.0,
+        };
+        PrelistenProgress {
+            commands: self.prelisten_commands,
+            playing: slot.is_playing(),
+            position,
+        }
     }
 
     /// The sound that was in a slot before the last load took effect.
     pub fn take_replaced(&mut self) -> Option<Arc<Track>> {
-        let mut slots = self.slots.iter_mut().chain([&mut self.trial]);
+        let mut slots = self
+            .slots
+            .iter_mut()
+            .chain([&mut self.trial, &mut self.prelisten]);
         slots.find_map(|slot| slot.replaced.take())
     }
 
@@ -211,7 +299,10 @@ impl Sampler {
     pub fn play(&mut self, slot: usize, looped: bool) {
         if let Some(slot) = self.slots.get_mut(slot) {
             slot.commands = slot.commands.wrapping_add(1);
-            slot.waiting = Some(looped);
+            slot.waiting = Some(Start {
+                looped,
+                ..Start::AT_ONCE
+            });
         }
     }
 
@@ -250,6 +341,11 @@ impl Sampler {
     /// The next frame of the sound that is being tried.
     pub fn next_trial(&mut self) -> [f32; 2] {
         self.trial.next(&self.interpolator, self.sample_rate)
+    }
+
+    /// The next frame of the track that is prelistened.
+    pub fn next_prelisten(&mut self) -> [f32; 2] {
+        self.prelisten.next(&self.interpolator, self.sample_rate)
     }
 }
 
@@ -375,6 +471,56 @@ mod tests {
         assert!(sampler.try_out(None).is_none());
         assert_eq!(heard(&mut sampler), (0.0, 0.0));
         assert!(sampler.take_replaced().is_some());
+    }
+
+    #[test]
+    fn a_track_is_prelistened_without_clicks() {
+        // The level says where it is.
+        let frames = |from: f32| (0..2_000).map(|i| [from + i as f32 / 4_000.0; 2]).collect();
+        let track = |from| Some(Arc::new(Track::new(frames(from), RATE)));
+        let mut sampler = Sampler::new(RATE as f32);
+        let mut heard = Vec::new();
+        let mut run = |sampler: &mut Sampler, count: usize| {
+            for _ in 0..count {
+                assert_eq!(
+                    (sampler.next_frame(), sampler.next_trial()),
+                    ([0.0; 2], [0.0; 2])
+                );
+                heard.push(sampler.next_prelisten()[0]);
+            }
+            *heard.last().unwrap()
+        };
+        assert!(sampler.prelisten(track(0.5), 0.5).is_none());
+        let level = run(&mut sampler, 101);
+        assert!((level - 0.5 * (0.5 + 100.0 / 4_000.0)).abs() < 1e-4);
+        assert!((sampler.prelisten_progress().position - 0.101).abs() < 1e-6);
+        // Many jumps close together: the last one counts.
+        for seconds in [1.5, 0.2, 1.0] {
+            sampler.seek_prelisten(seconds);
+            assert_eq!(sampler.prelisten_progress().position, seconds);
+            run(&mut sampler, 3);
+        }
+        let level = run(&mut sampler, 91);
+        assert!(
+            (level - 0.5 * (0.5 + 1_090.0 / 4_000.0)).abs() < 0.002,
+            "{level}"
+        );
+        // Another one, and then nothing.
+        assert!(sampler.prelisten(track(0.1), 1.0).is_none());
+        run(&mut sampler, 200);
+        assert!(sampler.take_replaced().is_some());
+        assert!(sampler.prelisten_progress().playing);
+        assert!(sampler.prelisten(None, 1.0).is_none());
+        assert!(!sampler.prelisten_progress().playing);
+        assert_eq!(run(&mut sampler, 20), 0.0);
+        assert!(sampler.take_replaced().is_some());
+        for pair in heard.windows(2) {
+            assert!((pair[1] - pair[0]).abs() < 0.08, "{pair:?}");
+        }
+        // Nothing to jump in.
+        sampler.seek_prelisten(1.0);
+        assert!(!sampler.prelisten_progress().playing);
+        assert_eq!(sampler.prelisten_progress().commands, 7);
     }
 
     #[test]

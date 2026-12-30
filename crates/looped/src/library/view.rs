@@ -23,6 +23,7 @@ use crate::covers::Size;
 use crate::desktop::local_date;
 use crate::icons::{self, Icon};
 use crate::key::Key;
+use crate::prelisten::Heard;
 use crate::style::{self, BUTTON, Button, DIM, EDGE, INK, LIGHTER};
 use crate::waveform_view;
 
@@ -38,6 +39,8 @@ const BADGES_WIDTH: f32 = 28.0;
 const BADGE: f32 = 18.0;
 /// How much lower than its row a cover is.
 const COVER_GAP: f32 = 4.0;
+/// Width of the button to prelisten a row.
+const PRELISTEN: f32 = 28.0;
 /// The size of a star, at most.
 const STAR: f32 = 14.0;
 /// After it, for the place in the queue, or for when the track was played.
@@ -63,6 +66,10 @@ pub enum Request {
     Resize,
     /// Put the selected track on a deck.
     Load(DeckId),
+    /// Hear the selected track in the headphones, or stop.
+    Prelisten,
+    /// Hear it from a point, from 0 to 1.
+    PrelistenFrom(f64),
 }
 
 /// What the library has to know of the rest of the window.
@@ -74,6 +81,10 @@ pub struct Around<'a> {
     pub loaded: [Option<&'a Path>; DECKS],
     /// The one to go on from.
     pub playing: Option<Playing>,
+    /// Whether there are headphones.
+    pub can_prelisten: bool,
+    /// The track heard in them without a deck.
+    pub heard: Option<Heard<'a>>,
     pub is_large: bool,
     /// Whether the window is low.
     pub is_low: bool,
@@ -90,6 +101,36 @@ enum Choice {
     RemoveFrom(i64, Arc<Entry>),
     NotPlayed(Arc<Entry>),
     Rate(Arc<Entry>, u8),
+}
+
+impl Around<'_> {
+    /// If this is the track heard in the headphones.
+    pub(super) fn hears(&self, entry: &Entry) -> Option<Heard<'_>> {
+        self.heard.filter(|heard| heard.path == entry.path)
+    }
+
+    /// Without its name and its size.
+    pub(super) fn prelisten_button(&self, entry: &Entry) -> Button<'static> {
+        let heard = self.hears(entry);
+        let is_reading = heard.is_some_and(|heard| heard.is_reading);
+        Button {
+            hint: match heard {
+                _ if !self.can_prelisten => "the headphones need a sound card with 4 channels",
+                _ if !entry.exists => "the file is not there",
+                Some(_) if is_reading => "reading the file. Press again to give up",
+                Some(_) => "press again to stop",
+                None => "in the headphones, without loading it",
+            },
+            icon: Some(if is_reading {
+                Icon::Clock
+            } else {
+                Icon::Headphones
+            }),
+            selected: heard.is_some(),
+            enabled: self.can_prelisten && entry.exists,
+            ..Default::default()
+        }
+    }
 }
 
 impl Library {
@@ -190,7 +231,7 @@ impl Library {
                 let text = format!("Reading files, {done} of {total}");
                 ui.add(egui::Label::new(egui::RichText::new(text).weak()).truncate());
             }
-            for message in [&self.analysis_ended, &self.message].into_iter().flatten() {
+            for message in [&self.notice, &self.message].into_iter().flatten() {
                 ui.add(egui::Label::new(message).truncate());
             }
         });
@@ -231,9 +272,7 @@ impl Library {
             let panel = area.with_min_x(area.left() + 6.0);
             ui.painter().rect_filled(panel, 4.0, style::WELL);
             let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(panel));
-            if let Some(deck) = self.show_panel(&mut ui, around.chosen) {
-                request = Some(Request::Load(deck));
-            }
+            request = self.show_panel(&mut ui, around).or(request);
             area = list;
         }
         let (sources, tracks) = area.split_left_right_at_x(area.left() + SOURCES_WIDTH);
@@ -246,7 +285,7 @@ impl Library {
             let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(3.0)));
             match focus {
                 Focus::Sources => self.show_sources(&mut ui),
-                Focus::Tracks => self.show_tracks(&mut ui, around),
+                Focus::Tracks => request = self.show_tracks(&mut ui, around).or(request),
             }
         }
         self.reveal = false;
@@ -429,7 +468,7 @@ impl Library {
         }
     }
 
-    fn show_tracks(&mut self, ui: &mut egui::Ui, around: &Around) {
+    fn show_tracks(&mut self, ui: &mut egui::Ui, around: &Around) -> Option<Request> {
         let (loaded, playing) = (around.loaded, around.playing);
         let row_height = ROW_HEIGHTS[usize::from(!around.is_low)];
         let heard = playing.and_then(|playing| Some((playing.deck, playing.key?)));
@@ -467,7 +506,10 @@ impl Library {
             matches!(source.kind, Kind::Serato) && source.name != super::serato::WHOLE
         });
         let (mut choice, mut moved) = (None, None);
+        let mut request = None;
         scroll.show_rows(ui, row_height, count, |ui, rows: Range<usize>| {
+            // Drawn at the end, so that the rows do not change when one appears.
+            let mut prelistens = Vec::new();
             for row in rows {
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(width, row_height), Sense::click_and_drag());
@@ -555,6 +597,30 @@ impl Library {
                     self.selected = Some(entry.path.clone());
                     self.focus = Focus::Tracks;
                 }
+                let is_under_mouse =
+                    ui.rect_contains_pointer(rect) && !egui::DragAndDrop::has_any_payload(ui.ctx());
+                if (is_under_mouse || around.hears(&entry).is_some())
+                    && let Some(cell) = cell(rect, &layout, Column::Title)
+                {
+                    prelistens.push((cell, entry));
+                }
+            }
+            for (cell, entry) in prelistens {
+                let size = vec2(PRELISTEN, cell.height() - 4.0);
+                let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(size, cell);
+                let builder = egui::UiBuilder::new()
+                    .id_salt(("prelisten", &entry.key))
+                    .max_rect(place);
+                let button = Button {
+                    name: format!("Prelisten {}", entry.title),
+                    size,
+                    ..around.prelisten_button(&entry)
+                };
+                if button.show(&mut ui.new_child(builder)).clicked() {
+                    self.selected = Some(entry.path.clone());
+                    self.focus = Focus::Tracks;
+                    request = Some(Request::Prelisten);
+                }
             }
         });
         match choice {
@@ -568,6 +634,7 @@ impl Library {
         if let Some((path, place)) = moved {
             self.move_to(&path, place);
         }
+        request
     }
 
     /// The names of the columns: a click sorts, a right click chooses which ones are shown, and

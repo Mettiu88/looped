@@ -31,6 +31,7 @@ use crate::meter::{Meter, Way};
 use crate::pickup;
 use crate::points::SLOTS;
 use crate::preferences::{self, Preferences};
+use crate::prelisten::Prelisten;
 use crate::recorder::{Disk, Recorder};
 use crate::sampler::{self, Sampler};
 use crate::settings::{Card, Settings};
@@ -187,6 +188,7 @@ pub struct App {
     /// Seconds since the program started.
     time: f64,
     sampler: Sampler,
+    prelisten: Prelisten,
     effects: Effects,
     /// Whether the panel of the sampler is open.
     shows_sampler: bool,
@@ -307,6 +309,7 @@ impl App {
             analysis: None,
             time: 0.0,
             sampler,
+            prelisten: Prelisten::default(),
             effects: Effects::new(settings.effects),
             shows_sampler: settings.shows_sampler,
             preferences: settings.preferences,
@@ -382,6 +385,7 @@ impl App {
     fn is_busy(&self) -> bool {
         self.decks.iter().any(|deck| deck.playing)
             || self.sampler.is_playing()
+            || self.prelisten.is_on()
             || self.recorder.is_recording()
             || self.recorder.is_saving()
     }
@@ -1065,7 +1069,7 @@ impl App {
             }
         }
         if let Some(batch) = self.analysis.take_if(|batch| batch.is_finished()) {
-            self.library.analysis_ended = Some(match batch.unread {
+            self.library.notice = Some(match batch.unread {
                 0 => "Analysis finished".into(),
                 1 => "Analysis finished, 1 file could not be read".into(),
                 count => format!("Analysis finished, {count} files could not be read"),
@@ -1218,6 +1222,7 @@ impl App {
         self.library.update(self.desktop.now().seconds);
         self.update_sampler();
         self.update_playback(elapsed);
+        self.update_prelisten();
         self.update_beats();
     }
 
@@ -1231,6 +1236,35 @@ impl App {
         }
         let touched = self.sampler.update(self.output.as_ref());
         self.sampler_touched(touched);
+    }
+
+    fn update_prelisten(&mut self) {
+        if self.library.selected_path() != self.prelisten.path() {
+            let stop = self.prelisten.stop();
+            self.send_all(stop);
+        }
+        match self.prelisten.update(self.output.as_ref(), self.auto_gain) {
+            Ok(commands) => self.send_all(commands),
+            Err(message) => self.library.notice = Some(message),
+        }
+    }
+
+    /// Hears the selected track in the headphones. Without a place it is from the beginning, and
+    /// if it was already heard it stops.
+    fn prelisten(&mut self, place: Option<f64>) {
+        let Some(path) = self.library.selected_path() else {
+            return;
+        };
+        let commands = match place {
+            _ if self.prelisten.path() != Some(path) => {
+                let path = path.to_owned();
+                self.library.notice = None;
+                self.prelisten.start(path, place.unwrap_or(0.0))
+            }
+            Some(place) => self.prelisten.jump(place),
+            None => self.prelisten.stop(),
+        };
+        self.send_all(commands);
     }
 
     fn sampler_touched(&mut self, touched: sampler::Touched) {
@@ -1294,9 +1328,14 @@ impl App {
                 }
                 let position = state.position;
                 let track = state.track.as_ref();
+                let is_prelistened = track.map(|track| &*track.path) == self.prelisten.path();
                 let wave = track.map(|track| (track.path.clone(), track.waveform.wave()));
                 if let Some((path, wave)) = wave {
                     self.keep_wave(&path, &wave);
+                }
+                if is_prelistened {
+                    let stop = self.prelisten.stop();
+                    self.send_all(stop);
                 }
                 self.send(Command::Load(deck, audio));
                 self.correct_loudness(deck);
@@ -1961,6 +2000,8 @@ impl App {
                     analysing: progress,
                     loaded,
                     playing: self.going_on(),
+                    can_prelisten: self.has_headphones(),
+                    heard: self.prelisten.heard(),
                     is_large,
                     is_low: Self::is_low(ui),
                     has_panel: Self::has_jogs(ui),
@@ -1970,7 +2011,7 @@ impl App {
                     Some(Request::AddFolder) => self.picking = Some(self.desktop.pick_folder()),
                     Some(Request::Analyse) => {
                         let files = self.library.to_analyse();
-                        self.library.analysis_ended =
+                        self.library.notice =
                             files.is_empty().then(|| "Nothing left to analyse".into());
                         if !files.is_empty() {
                             self.analysis = Some(Batch::start(files));
@@ -1979,6 +2020,8 @@ impl App {
                     Some(Request::StopAnalysing) => self.analysis = None,
                     Some(Request::NewNight) => self.new_night(),
                     Some(Request::Load(deck)) => self.load_selected(deck),
+                    Some(Request::Prelisten) => self.prelisten(None),
+                    Some(Request::PrelistenFrom(place)) => self.prelisten(Some(place)),
                     Some(Request::Resize) => self.large_library = !is_large,
                     None => {}
                 }
@@ -2583,8 +2626,11 @@ impl eframe::App for App {
                 .any(|deck| deck.is_loading() || deck.is_searching())
             || self.library.is_reading()
             || is_reading_covers;
-        let busy =
-            is_playing || is_loading || self.sampler.is_playing() || meters.any(Meter::is_active);
+        let busy = is_playing
+            || is_loading
+            || self.sampler.is_playing()
+            || self.prelisten.is_on()
+            || meters.any(Meter::is_active);
         let refresh = if busy { 16 } else { 100 };
         context.request_repaint_after(Duration::from_millis(refresh));
     }

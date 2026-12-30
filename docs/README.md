@@ -13,7 +13,7 @@ What each feature does, its limits, and the criteria that its tests check.
 | [Mixer and headphones](features/mixer.md) | [Sampler](features/sampler.md) | [Key and loudness](features/key-and-loudness.md) | [Screens and Fader Cuts](features/screens.md) |
 | [Tempo](features/tempo.md) | [Ready-made sounds](features/ready-made-sounds.md) | | [Look of the window](features/look.md) |
 | [BPM, beat grid and SYNC](features/beat-grid.md) | [Scratch](features/scratch.md) | | [Settings and reconnection](features/settings.md) |
-| [Hot cues and loops](features/cues-and-loops.md) | [Recording](features/recording.md) | | [Preferences](features/preferences.md) |
+| [Hot cues and loops](features/cues-and-loops.md) | [Recording](features/recording.md) | [Prelisten](features/prelisten.md) | [Preferences](features/preferences.md) |
 | [Waveforms](features/waveforms.md) | [Jog wheels in the window](features/jogs.md) | | [Installer and updates](features/updates.md) |
 | [Four decks](features/four-decks.md) | | [Low windows and large library](features/low-windows.md), [library at a glance](features/library-at-a-glance.md) | [Keyboard shortcuts](features/keyboard.md), [choosing the keys](features/choosing-keys.md) |
 
@@ -36,7 +36,7 @@ How the code works.
 | [Sampler](technical/sampler.md) | `sampler.rs`, `sounds.rs`, `sounds/` |
 | [Recording](technical/recording.md) | `recorder.rs` |
 | [Console](technical/console.md) | `console/` |
-| [Library](technical/library.md) | `library/` |
+| [Library](technical/library.md) | `library/`, `prelisten.rs` |
 | [Settings and connections](technical/settings.md) | `settings.rs`, `preferences.rs`, `app/connections.rs` |
 | [Interface](technical/interface.md) | `app.rs`, `style.rs`, `icons.rs` and the controls |
 | [Installer and updates](technical/updates.md) | `updates.rs`, `main.rs` |

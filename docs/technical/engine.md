@@ -13,6 +13,7 @@ Crate `looped-engine`. It takes commands and produces samples. It knows nothing 
 | `take_replaced()` | A track that a load has replaced, to be freed elsewhere |
 | `progress(deck)` | Position, completed jumps and spontaneous stops of a deck |
 | `sample_progress(slot)` | Whether a slot of the sampler is playing |
+| `prelisten_progress()` | Whether the prelisten is playing, and where |
 
 Everything but `new` runs on the audio thread, so it never allocates, locks, does I/O or logs ([why](architecture.md#the-audio-thread)).
 
@@ -52,6 +53,7 @@ A new engine has empty decks, volumes at full, crossfader in the centre, **maste
 | `SetCueMix(position)` | 0, only the decks chosen with `SetCue`, to 1, only the mix |
 | `SetHeadphones(volume)` | 0 to 1 |
 | `LoadSample`, `PlaySample`, `StopSample`, `TrySample`, `SetSampleVolume`, `SetSamplerVolume`, `SetSamplerCue` | See [sampler](sampler.md#in-the-engine) |
+| `Prelisten(track, gain)`, `SeekPrelisten(seconds)` | See [prelisten](library.md#prelisten) |
 
 Commands set a value, they never toggle or add: sending one twice does no harm. `Align` too: the second time the beats are already together. The exceptions are `Move`, `Turn` and `Drag`, which must be exact whatever the delay on the way, and `PlaySample`, which starts again from the beginning. Values out of range are brought back into range, and those that are not numbers are ignored.
 

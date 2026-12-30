@@ -39,7 +39,7 @@ Makes a track easy to recognise and to judge before it is loaded: cover, shape o
 
 ### The panel of the track
 
-- On the right of the list, 260 points wide, for the **selected track**: large cover, title, artist, album, wave, BPM, key, length, year, comment, rating, plays, and a button to load it on each chosen deck.
+- On the right of the list, 260 points wide, for the **selected track**: large cover, title, artist, album, wave, BPM, key, length, year, comment, rating, plays, a button to load it on each chosen deck, and one to [prelisten](prelisten.md) it.
 - It follows the selection, also when it is moved from the console.
 - It is there in windows at least **1400 points** wide, like the [jog wheels](jogs.md). A button in the bar of the library hides it, and is remembered. In a narrower window neither is there.
 - In a low library it shows what fits: cover, title and buttons first, then the wave, then the rest.

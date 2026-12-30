@@ -30,7 +30,7 @@ pub use filter::filter_cutoff;
 use limiter::Limiter;
 use ramp::Ramp;
 use sampler::Sampler;
-pub use sampler::{SAMPLES, SampleProgress};
+pub use sampler::{PrelistenProgress, SAMPLES, SampleProgress};
 pub use track::Track;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -152,6 +152,11 @@ pub enum Command {
     /// Plays a sound once in the headphones only, instead of the one that was being tried. With
     /// nothing it stops.
     TrySample(Option<Arc<Track>>),
+    /// Plays a whole track in the headphones only, from the beginning and with its level
+    /// multiplied, from 0.01 to 40, instead of the one before. With nothing it stops.
+    Prelisten(Option<Arc<Track>>, f32),
+    /// Moves it to a point, in seconds. Nothing happens if it is over.
+    SeekPrelisten(f64),
     /// Volume of the whole sampler, from 0 to 1.
     SetSamplerVolume(f32),
     /// Whether the sampler is heard in the headphones.
@@ -313,6 +318,13 @@ impl Engine {
             }
             Command::LoadSample(slot, track) => return self.sampler.load(slot, track),
             Command::TrySample(track) => return self.sampler.try_out(track),
+            Command::Prelisten(track, gain) => {
+                let gain = if gain.is_finite() { gain } else { 1.0 };
+                return self.sampler.prelisten(track, gain.clamp(0.01, 40.0));
+            }
+            Command::SeekPrelisten(seconds) if seconds.is_finite() => {
+                self.sampler.seek_prelisten(seconds.max(0.0));
+            }
             Command::PlaySample(slot, looped) => self.sampler.play(slot, looped),
             Command::StopSample(slot) => self.sampler.stop(slot),
             Command::SetSampleVolume(slot, volume) if volume.is_finite() => {
@@ -348,6 +360,10 @@ impl Engine {
         self.sampler.progress(slot)
     }
 
+    pub fn prelisten_progress(&self) -> PrelistenProgress {
+        self.sampler.prelisten_progress()
+    }
+
     pub fn progress(&self, deck: DeckId) -> Progress {
         self.decks[deck as usize].progress()
     }
@@ -372,6 +388,7 @@ impl Engine {
         add(&mut mix, samples, self.sampler.volume.next());
         add(&mut cue, samples, self.sampler.cue.next());
         add(&mut cue, self.sampler.next_trial(), 1.0);
+        add(&mut cue, self.sampler.next_prelisten(), 1.0);
 
         let master = self.master.next();
         let (master, gain) = self.master_limiter.next(mix.map(|sample| sample * master));

@@ -34,7 +34,7 @@ So a sound can be tried in the headphones with the volume of the sampler at zero
 | `TrySample(sound)` | Once, in the headphones only. With nothing it stops |
 | `SetSampleVolume(slot, volume)`, `SetSamplerVolume(volume)`, `SetSamplerCue(on)` | |
 
-A sound being tried has a slot of its own, `trial`, which is added to the cue and never to the mix. It is loaded, faded and freed like the others.
+A sound being tried has a slot of its own, `trial`, which is added to the cue and never to the mix. It is loaded, faded and freed like the others. One more slot is for the [prelisten](library.md#prelisten).
 
 ## Who is playing
 

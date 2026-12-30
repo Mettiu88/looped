@@ -38,7 +38,7 @@ When a new version comes out looped tells you, and installs it only when you pre
 - **Records the mix:** what the audience hears, in a WAV file.
 - **Starts again from where you were:** tracks on their decks, sound card, effects, library. If a cable comes loose and is put back within 30 seconds, the music goes on by itself.
 - **Adapts to you:** behind the gear, a crossfader that fades or cuts, protection of the deck that plays, the keys of the keyboard, the folder of the recordings.
-- **Previews in the headphones:** listen to the next track while the audience hears the current one. It needs a sound card with four outputs, like those built into most DJ consoles.
+- **Previews in the headphones:** listen to the next track while the audience hears the current one, on a deck or straight from the library without loading it. It needs a sound card with four outputs, like those built into most DJ consoles.
 
 Each feature, with its limits, is described in the [documentation](docs/README.md#features).
 

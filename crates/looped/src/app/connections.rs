@@ -164,6 +164,7 @@ impl App {
         self.connections.record_again = false;
         self.recorder.output_closed();
         self.sampler.silence();
+        self.prelisten.silence();
         for deck in &mut self.decks {
             deck.playing = false;
             deck.preview = None;

@@ -84,7 +84,7 @@ export const Home = () => (
       <div>
         <h2>Find the next track</h2>
         <p>
-          Recognise a track by its cover, and see where it is quiet or full before you load it. Give your favourites up to five stars. Search while you type, line up what comes next, and see what you already played. <b>Matches</b>{' '}
+          Recognise a track by its cover, and see where it is quiet or full. Hear it in the headphones before you load it. Give your favourites up to five stars. Search while you type, line up what comes next, and see what you already played. <b>Matches</b>{' '}
           leaves only the tracks that go well with the one playing, by tempo and key.
         </p>
       </div>

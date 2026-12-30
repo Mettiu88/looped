@@ -13,9 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::Result;
 use assert_no_alloc::assert_no_alloc;
-use looped_engine::{
-    Command, DECKS, DeckId, Engine, Frame, Levels, SAMPLES, SampleProgress, Track,
-};
+use looped_engine::{Command, DECKS, DeckId, Engine, Frame, Levels, SAMPLES, Track};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
 /// Identifies the DJ controller's sound card by name.
@@ -147,6 +145,9 @@ struct Shared {
     /// `looped_engine::SampleProgress` of each slot: the lowest bit is whether it is playing,
     /// so that both parts are always written and read together.
     samples: [AtomicU32; SAMPLES],
+    /// The same for the prelisten, and its position: an `f64`, as bits, written before.
+    prelisten: AtomicU32,
+    prelisten_position: AtomicU64,
     master_level: Peak,
     /// Whether the limiter has worked since this was last read.
     limiting: AtomicBool,
@@ -237,8 +238,13 @@ impl Renderer {
             }
             for (slot, shared) in self.shared.samples.iter().enumerate() {
                 let progress = self.engine.sample_progress(slot);
-                shared.store(pack(progress), Relaxed);
+                shared.store(pack(progress.commands, progress.playing), Relaxed);
             }
+            let prelisten = self.engine.prelisten_progress();
+            let position = &self.shared.prelisten_position;
+            position.store(prelisten.position.to_bits(), Relaxed);
+            let progress = pack(prelisten.commands, prelisten.playing);
+            self.shared.prelisten.store(progress, Release);
             self.shared.master_level.raise(levels.master);
             self.shared.limiting.fetch_or(levels.limiting, Relaxed);
             let frames = samples.len() / self.channels;
@@ -247,8 +253,8 @@ impl Renderer {
     }
 }
 
-fn pack(progress: SampleProgress) -> u32 {
-    progress.commands << 1 | u32::from(progress.playing)
+fn pack(commands: u32, playing: bool) -> u32 {
+    commands << 1 | u32::from(playing)
 }
 
 #[derive(Debug)]
@@ -294,6 +300,8 @@ pub struct Output {
     jumps: [u32; DECKS],
     /// Commands to play and stop sent to each slot of the sampler.
     samples: [u32; SAMPLES],
+    /// The same for the prelisten.
+    prelisten: u32,
     /// Stops already told by `stopped`.
     stops: [u32; DECKS],
     shared: Arc<Shared>,
@@ -330,6 +338,7 @@ impl Output {
             recorded: Some(recorded),
             jumps: [0; DECKS],
             samples: [0; SAMPLES],
+            prelisten: 0,
             stops: [0; DECKS],
             shared,
             errors,
@@ -382,6 +391,9 @@ impl Output {
             let commands = &mut self.samples[slot];
             *commands = commands.wrapping_add(1);
         }
+        if let Command::Prelisten(..) | Command::SeekPrelisten(_) = command {
+            self.prelisten = self.prelisten.wrapping_add(1);
+        }
         self.waiting.push_back(command);
         self.flush();
     }
@@ -414,6 +426,15 @@ impl Output {
     pub fn is_scratching(&self, deck: DeckId) -> bool {
         let shared = &self.shared.decks[deck as usize];
         shared.scratching.load(Relaxed)
+    }
+
+    /// Where the prelisten is, in seconds, or None inside if it is over. None while a command is
+    /// on its way.
+    pub fn prelisten(&self) -> Option<Option<f64>> {
+        let progress = self.shared.prelisten.load(Acquire);
+        let position = self.shared.prelisten_position.load(Relaxed);
+        let has_arrived = progress >> 1 == pack(self.prelisten, false) >> 1;
+        has_arrived.then(|| (progress & 1 == 1).then(|| f64::from_bits(position)))
     }
 
     /// Whether a sound of the sampler is playing. None while a command is on its way.

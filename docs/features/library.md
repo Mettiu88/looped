@@ -42,7 +42,7 @@ Shows your music inside looped: the Serato library with its crates, and any fold
 
 ## Not included
 
-Changing crates and tags; smart crates; videos; streaming services; preview without loading.
+Changing crates and tags; smart crates; videos; streaming services.
 
 ## Acceptance criteria
 
