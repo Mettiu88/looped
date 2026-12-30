@@ -2,7 +2,7 @@
 
 What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0 - 2026-12-30
 
 - Controls and lights of the Numark Mixtrack Pro FX. **Nobody has tried them on a real one yet**: if you have it, tell us how it goes.
 - The window says which console is connected. Other Mixtracks are no longer taken for a Platinum FX: they work as sound cards only.
@@ -13,6 +13,7 @@ What changes for who uses looped. Versions follow [Semantic Versioning](https://
 - Hear a track of the library in the headphones without loading it: press the headphones in the panel or on its row, and click on the wave of the panel to jump. It needs a sound card with four outputs.
 - The search looks in the comments too.
 - Dragging a track inside a crate of Serato says why it does not move: only playlists can be put in order.
+- After this version has been opened once, 0.2.0 can no longer read what looped remembers, such as playlists and cues. Your music files are not touched.
 
 ## 0.2.0 - 2026-12-29
 
