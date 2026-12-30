@@ -8,6 +8,8 @@
 | `lists.rs` | The lists of looped: queue, playlists, nights |
 | `details.rs` | Length, year, comment and date of each track |
 | `columns.rs` | Which columns are shown, and how wide |
+| `panel.rs` | The panel with the selected track in large |
+| `../covers.rs` | Reads the covers inside the files |
 | `serato.rs` | Reads the database of Serato |
 | `folder.rs` | Looks for music in a folder |
 | `view.rs` | Draws everything |
@@ -53,6 +55,18 @@ They are in the database. `playlist` and `playlist_track` hold the playlists, an
 
 `Columns` holds what the user has chosen, and is saved in the [settings](settings.md#settings). `Columns::layout` takes the width there is and gives the place of each column: those that matter least are left out until the title has 170 points, and the title takes what remains. The headings and the rows use the same places.
 
+## Covers
+
+`Covers` reads them only for the tracks in sight. Whoever draws asks for one, and until it is there gets nothing and draws a disc.
+
+- What is missing at a redraw becomes the whole queue of two threads with low priority. So a fast scroll does not leave behind a long queue of tracks that nobody sees any more.
+- The picture can be JPEG or PNG, up to 8,000 pixels a side. It is cut to a square and made small, 64 pixels for rows and decks and 480 for the panel. A picture that is broken, or that makes the decoder panic, is as if it were not there.
+- 400 small ones and 6 large ones are kept, and then those seen the longest ago go away. Nothing is saved: reading them again is quick. **Refresh library** forgets them.
+
+## Waves
+
+`Waveform::wave` is the whole track in 512 columns at most, 1.5 KB, in the column `wave` of the table `track`. Analyse makes it, since it decodes the track anyway, and so does loading on a deck. They are all read at the start. A track without one counts as not analysed: this is how those analysed by an older version get theirs. Each row draws a column of the wave for every point of its width.
+
 ## Matches
 
 `Library::matches` leaves in the list the tracks that [agree in key](key-and-loudness.md#which-tracks-agree) and whose BPM, or its half or double, is within the tolerance in the preferences, 6% if untouched. It compares with the BPM and the key that are heard now, those that the deck shows, and not with the ones of the file.
@@ -75,7 +89,7 @@ The added folders are written in `%LOCALAPPDATA%\looped\folders.txt`, one per li
 
 For each track a simplified text is prepared once, without capitals and accents, with everything that can be searched. A search is then a simple look for each word. The list of the tracks to show is made again only when something changes, and only the rows in sight are drawn.
 
-The BPM is the one of looped, if it has analysed the track, otherwise that of Serato, otherwise the [rough one](beats.md#analysis) of looped, with a ~ before it. "Analyse" passes to a [`Batch`](beats.md#many-tracks) the tracks of the source that looped has not analysed yet, or whose key it has not looked for.
+The BPM is the one of looped, if it has analysed the track, otherwise that of Serato, otherwise the [rough one](beats.md#analysis) of looped, with a ~ before it. "Analyse" passes to a [`Batch`](beats.md#many-tracks) the tracks of the source that looped has not analysed yet, whose key it has not looked for, or that have no [wave](#waves).
 
 The key too is that of looped, or that of Serato for tracks not analysed. But if looped has found no clear key, there is a dash and not the key of Serato. The order is that of the codes, by number and then A before B. Which rows are marked is explained in [Key and loudness](key-and-loudness.md#which-tracks-agree).
 

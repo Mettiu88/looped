@@ -1907,6 +1907,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2183,6 +2185,7 @@ dependencies = [
  "cpal",
  "eframe",
  "egui_kittest",
+ "image",
  "looped-engine",
  "midir",
  "rfd",

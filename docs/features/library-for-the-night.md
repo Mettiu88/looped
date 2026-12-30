@@ -49,7 +49,7 @@ Matches is of little use until the library was analysed, once, with **Analyse**.
 
 ## Not included
 
-Covers, suggestions that look at more than BPM and key, loading or mixing by itself, smart playlists, folders of playlists, importing or exporting playlists and history, changing tags, comments and ratings, the history of Serato.
+Suggestions that look at more than BPM and key, loading or mixing by itself, smart playlists, folders of playlists, importing or exporting playlists and history, changing tags, comments and ratings, the history of Serato.
 
 ## Acceptance criteria
 

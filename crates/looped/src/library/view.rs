@@ -16,20 +16,27 @@ use looped_engine::{DECKS, DeckId};
 use super::columns::{Column, GAP};
 use super::details::{Details, length};
 use super::lists::QUEUE;
+use super::panel;
 use super::{Entry, Focus, Kind, Library, Playing, Source, track_key, written_bpm};
+use crate::covers::Size;
 use crate::desktop::local_date;
 use crate::icons::{self, Icon};
 use crate::key::Key;
 use crate::style::{self, BUTTON, Button, DIM, EDGE, INK, LIGHTER};
+use crate::waveform_view;
 
 const SOURCES_WIDTH: f32 = 210.0;
 /// Of the button that makes the library large.
 const LARGE: egui::Vec2 = vec2(28.0, 26.0);
 const SOURCE_HEIGHT: f32 = 26.0;
-const ROW_HEIGHT: f32 = 24.0;
+/// In a low window, where every track counts, and otherwise.
+const ROW_HEIGHTS: [f32; 2] = [24.0, 28.0];
+const HEADINGS_HEIGHT: f32 = 24.0;
 /// Before the title, for the letter of the deck where the track is.
 const BADGES_WIDTH: f32 = 28.0;
 const BADGE: f32 = 18.0;
+/// How much lower than its row a cover is.
+const COVER_GAP: f32 = 4.0;
 /// After it, for the place in the queue, or for when the track was played.
 const MARK_WIDTH: f32 = 38.0;
 /// With fewer files to be read, nobody has the time to wonder.
@@ -51,6 +58,26 @@ pub enum Request {
     NewNight,
     /// Make the library large, or no longer.
     Resize,
+    /// Put the selected track on a deck.
+    Load(DeckId),
+}
+
+/// What the library has to know of the rest of the window.
+pub struct Around<'a> {
+    pub can_add: bool,
+    /// How many tracks have been analysed, and out of how many.
+    pub analysing: Option<(usize, usize)>,
+    /// The tracks on the decks.
+    pub loaded: [Option<&'a Path>; DECKS],
+    /// The one to go on from.
+    pub playing: Option<Playing>,
+    pub is_large: bool,
+    /// Whether the window is low.
+    pub is_low: bool,
+    /// Whether there is room for the panel of the track.
+    pub has_panel: bool,
+    /// The decks chosen on each side.
+    pub chosen: [DeckId; 2],
 }
 
 /// What was chosen with a right click on a track.
@@ -62,23 +89,17 @@ enum Choice {
 }
 
 impl Library {
-    /// `analysing` tells how many tracks have been analysed, and out of how many. `loaded` are
-    /// the tracks on the decks, `playing` is the one to go on from.
-    pub fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        can_add: bool,
-        analysing: Option<(usize, usize)>,
-        loaded: [Option<&Path>; DECKS],
-        playing: Option<Playing>,
-        is_large: bool,
-    ) -> Option<Request> {
+    pub fn show(&mut self, ui: &mut egui::Ui, around: &Around) -> Option<Request> {
+        let analysing = around.analysing;
+        // Those at the end of the bar.
+        let corner = 1 + usize::from(around.has_panel);
+        let corner = corner as f32 * (LARGE.x + ui.spacing().item_spacing.x);
         let mut request = None;
         self.drop_hint = None;
         let bar = ui.available_rect_before_wrap();
         let bar = ui.horizontal(|ui| {
-            // The last button is always in the same place, whatever comes before.
-            ui.set_max_width(bar.width() - LARGE.x - ui.spacing().item_spacing.x);
+            // The last buttons are always in the same place, whatever comes before.
+            ui.set_max_width(bar.width() - corner);
             self.show_search(ui);
             let matches = Button {
                 selected: self.matches,
@@ -95,7 +116,7 @@ impl Library {
                 self.list();
             }
             let add = Button {
-                enabled: can_add,
+                enabled: around.can_add,
                 ..button(
                     "Add folder",
                     "with its tracks",
@@ -170,9 +191,10 @@ impl Library {
             }
         });
         let bar = bar.response.rect.with_max_x(ui.max_rect().right());
-        let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(LARGE, bar);
+        let place = vec2(corner - ui.spacing().item_spacing.x, LARGE.y);
+        let place = egui::Align2::RIGHT_CENTER.align_size_within_rect(place, bar);
         let large = Button {
-            selected: is_large,
+            selected: around.is_large,
             size: LARGE,
             ..button(
                 "Large library",
@@ -183,11 +205,33 @@ impl Library {
         };
         let layout = egui::Layout::left_to_right(egui::Align::Center);
         let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(layout));
+        if around.has_panel {
+            let hint = "cover, wave and details of the selected track";
+            let panel = Button {
+                selected: self.shows_panel,
+                size: LARGE,
+                ..button("Track panel", hint, "", Some(Icon::Panel))
+            };
+            if panel.show(&mut corner).clicked() {
+                self.shows_panel = !self.shows_panel;
+            }
+        }
         if large.show(&mut corner).clicked() {
             request = Some(Request::Resize);
             self.reveal = true;
         }
-        let area = ui.available_rect_before_wrap();
+        let mut area = ui.available_rect_before_wrap();
+        if around.has_panel && self.shows_panel {
+            let list;
+            (list, area) = area.split_left_right_at_x(area.right() - panel::WIDTH);
+            let panel = area.with_min_x(area.left() + 6.0);
+            ui.painter().rect_filled(panel, 4.0, style::WELL);
+            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(panel));
+            if let Some(deck) = self.show_panel(&mut ui, around.chosen) {
+                request = Some(Request::Load(deck));
+            }
+            area = list;
+        }
         let (sources, tracks) = area.split_left_right_at_x(area.left() + SOURCES_WIDTH);
         for (rect, focus) in [(sources, Focus::Sources), (tracks, Focus::Tracks)] {
             if self.focus == focus {
@@ -198,7 +242,7 @@ impl Library {
             let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(3.0)));
             match focus {
                 Focus::Sources => self.show_sources(&mut ui),
-                Focus::Tracks => self.show_tracks(&mut ui, loaded, playing),
+                Focus::Tracks => self.show_tracks(&mut ui, around),
             }
         }
         self.reveal = false;
@@ -381,12 +425,9 @@ impl Library {
         }
     }
 
-    fn show_tracks(
-        &mut self,
-        ui: &mut egui::Ui,
-        loaded: [Option<&Path>; DECKS],
-        playing: Option<Playing>,
-    ) {
+    fn show_tracks(&mut self, ui: &mut egui::Ui, around: &Around) {
+        let (loaded, playing) = (around.loaded, around.playing);
+        let row_height = ROW_HEIGHTS[usize::from(!around.is_low)];
         let heard = playing.and_then(|playing| Some((playing.deck, playing.key?)));
         // Room for the scroll bar.
         let width = ui.available_width() - 12.0;
@@ -402,10 +443,10 @@ impl Library {
         let count = self.shown.len();
         if self.reveal {
             // Rows out of sight are not drawn, so they cannot ask to be seen.
-            let row = selected.unwrap_or(0) as f32 * ROW_HEIGHT;
+            let row = selected.unwrap_or(0) as f32 * row_height;
             let room = ui.available_height();
             // Asked to go past the end, egui would do it, and come back at the next redraw.
-            let last = (count as f32 * ROW_HEIGHT - room).max(0.0);
+            let last = (count as f32 * row_height - room).max(0.0);
             scroll = scroll.vertical_scroll_offset((row - room / 2.0).clamp(0.0, last));
         }
         // Only as they were put, or nobody could tell what "before this one" means.
@@ -422,10 +463,10 @@ impl Library {
             matches!(source.kind, Kind::Serato) && source.name != super::serato::WHOLE
         });
         let (mut choice, mut moved) = (None, None);
-        scroll.show_rows(ui, ROW_HEIGHT, count, |ui, rows: Range<usize>| {
+        scroll.show_rows(ui, row_height, count, |ui, rows: Range<usize>| {
             for row in rows {
                 let (rect, response) =
-                    ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click_and_drag());
+                    ui.allocate_exact_size(vec2(width, row_height), Sense::click_and_drag());
                 let entry = self.shown_track(row).clone();
                 let is_selected = selected == Some(row);
                 response.widget_info(|| {
@@ -444,6 +485,26 @@ impl Library {
                 let is_played = !is_night && self.played.contains_key(&entry.key);
                 let details = self.details.of(&entry);
                 draw(ui, rect, &layout, &entry, &bpm, &details, is_played);
+                if let Some(cell) = cell(rect, &layout, Column::Cover) {
+                    let place = Rect::from_center_size(
+                        cell.center(),
+                        egui::Vec2::splat(row_height - COVER_GAP),
+                    );
+                    let cover = self.covers.get(&entry.key, &entry.path, Size::Small);
+                    style::cover(ui.painter(), place, cover, EDGE);
+                    if cover.is_some() {
+                        let text = format!("Cover of {}", entry.title);
+                        style::say(ui, place, ("cover", row), &text);
+                    }
+                }
+                if let Some(cell) = cell(rect, &layout, Column::Wave)
+                    && let Some(wave) = self.waves.get(&entry.key)
+                {
+                    let cell = cell.shrink2(vec2(0.0, 3.0));
+                    waveform_view::small(ui.painter(), cell, wave);
+                    let text = format!("Wave of {}", entry.title);
+                    style::say(ui, cell, ("wave", row), &text);
+                }
                 if let Some(about) = bpm.strip_prefix('~')
                     && let Some(cell) = cell(rect, &layout, Column::Bpm)
                 {
@@ -508,7 +569,7 @@ impl Library {
     /// their left edges can be dragged.
     fn show_headings(&mut self, ui: &mut egui::Ui, width: f32, layout: &Layout) {
         let order = *self.order_mut();
-        let (row, mut all) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
+        let (row, mut all) = ui.allocate_exact_size(vec2(width, HEADINGS_HEIGHT), Sense::click());
         let (mut sorted, mut widened) = (None, None);
         for (column, _) in layout {
             let Some(cell) = cell(row, layout, *column) else {
@@ -520,13 +581,18 @@ impl Library {
                 _ => "",
             };
             let text = format!("{}{order}", column.name());
-            let text = egui::RichText::new(text).font(style::bold(11.5));
-            let button = egui::Button::new(text.color(DIM)).frame(false).truncate();
+            let text = egui::RichText::new(text).font(style::bold(11.5)).color(DIM);
             let place = egui::UiBuilder::new()
                 .max_rect(cell)
                 .layout(egui::Layout::left_to_right(egui::Align::Center));
-            let heading = ui.new_child(place).add(button);
-            if heading.clicked() {
+            let mut place = ui.new_child(place);
+            let heading = match column {
+                // Too narrow for a word, and it needs none.
+                Column::Cover => continue,
+                Column::Wave => place.add(egui::Label::new(text).selectable(false).truncate()),
+                _ => place.add(egui::Button::new(text).frame(false).truncate()),
+            };
+            if heading.clicked() && column.is_text() {
                 sorted = Some(*column);
             }
             all |= heading;
@@ -564,6 +630,11 @@ impl Library {
                     if ui.checkbox(&mut shown, column.name()).changed() {
                         self.columns.show(column, shown);
                     }
+                }
+                let is_drawn = |column| layout.iter().any(|(drawn, _)| *drawn == column);
+                let mut shown = Column::ALL.into_iter();
+                if shown.any(|column| self.columns.is_shown(column) && !is_drawn(column)) {
+                    ui.weak("There is no room for all of them");
                 }
                 ui.separator();
                 if ui.button("Usual columns").clicked() {
@@ -713,7 +784,7 @@ fn show_source(ui: &mut egui::Ui, source: &Source, is_chosen: bool) -> egui::Res
 }
 
 /// Text on a line. If its room is not enough, it ends with "…".
-fn write(ui: &egui::Ui, room: Rect, text: &str, colour: egui::Color32) {
+pub(super) fn write(ui: &egui::Ui, room: Rect, text: &str, colour: egui::Color32) {
     let font = TextStyle::Body.resolve(ui.style());
     let mut job = LayoutJob::simple_singleline(text.into(), font, colour);
     job.wrap = TextWrapping::truncate_at_width(room.width());
@@ -809,7 +880,7 @@ fn draw(
             Column::Album => (entry.album.clone(), None),
             Column::Genre => (entry.genre.clone(), None),
             Column::Bpm => (bpm.to_owned(), None),
-            Column::Key => continue,
+            Column::Cover | Column::Wave | Column::Key => continue,
             Column::Length => (details.seconds.map_or(String::new(), length), Some("lasts")),
             Column::Year => {
                 let year = details.year.map(|year| year.to_string());

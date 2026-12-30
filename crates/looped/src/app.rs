@@ -21,12 +21,12 @@ use crate::deck::{Deck, Held};
 use crate::desktop::Desktop;
 use crate::effects::{self, Effects};
 use crate::fader::{self, Colours, Fader};
-use crate::icons::{self, Icon};
+use crate::icons::Icon;
 use crate::jog::{self, Grip};
 use crate::key::{self, Key, TrackKey};
 use crate::keyboard::{Action, Keyboard};
 use crate::knob::{self, Knob};
-use crate::library::{Dragged, Library, Places, Playing, Record, Request};
+use crate::library::{Around, Dragged, Library, Places, Playing, Record, Request};
 use crate::meter::{Meter, Way};
 use crate::pickup;
 use crate::points::SLOTS;
@@ -37,6 +37,7 @@ use crate::settings::{Card, Settings};
 use crate::style::{self, Button, DIM, GREEN, INK, RED, YELLOW};
 use crate::tempo;
 use crate::updates::{State, Updater, Updates};
+use crate::waveform::Wave;
 use crate::waveform_view::{self, Zoom};
 
 use connections::Connections;
@@ -257,11 +258,17 @@ impl App {
                 Some(format!("The playlists cannot be read: {error:#}")),
             ),
         };
-        let mut library = Library::new(places, analysed, lists);
+        let waves = database.waves().unwrap_or_else(|error| {
+            // Analyse makes them again.
+            tracing::warn!("{error:#}");
+            Default::default()
+        });
+        let mut library = Library::new(places, analysed, waves, lists);
         library.follow_preferences(&settings.preferences);
         library.check_night(desktop.now().seconds);
         library.set_view(&settings.source, settings.order);
         library.columns = settings.columns.clone();
+        library.shows_panel = settings.shows_panel;
         let second = |side: usize| settings.second[side];
         let mut app = Self {
             backend,
@@ -356,6 +363,7 @@ impl App {
             source,
             order,
             columns: self.library.columns.clone(),
+            shows_panel: self.library.shows_panel,
             preferences: self.preferences.clone(),
         }
     }
@@ -668,7 +676,7 @@ impl App {
         }
     }
 
-    /// Whether the window is wide enough for the jog wheels.
+    /// Whether the window is wide enough for the jog wheels, and for the panel of the track.
     fn has_jogs(ui: &egui::Ui) -> bool {
         ui.ctx().content_rect().width() >= jog::MIN_WINDOW_WIDTH
     }
@@ -925,6 +933,14 @@ impl App {
         }
     }
 
+    fn keep_wave(&mut self, path: &Path, wave: &Wave) {
+        if self.library.set_wave(path, wave)
+            && let Err(error) = self.database.save_wave(path, wave)
+        {
+            self.fail(format!("{error:#}"));
+        }
+    }
+
     /// The end of the analysis of a track, that may have been corrected before.
     fn analysed(&mut self, path: &Path, found: Found) {
         let now = self.desktop.now().seconds;
@@ -1043,8 +1059,9 @@ impl App {
             }
         }
         while let Some((path, found)) = self.analysis.as_mut().and_then(Batch::result) {
-            if let Some(found) = found {
+            if let Some((found, wave)) = found {
                 self.analysed(&path, found);
+                self.keep_wave(&path, &wave);
             }
         }
         if let Some(batch) = self.analysis.take_if(|batch| batch.is_finished()) {
@@ -1276,6 +1293,11 @@ impl App {
                     state.analyse();
                 }
                 let position = state.position;
+                let track = state.track.as_ref();
+                let wave = track.map(|track| (track.path.clone(), track.waveform.wave()));
+                if let Some((path, wave)) = wave {
+                    self.keep_wave(&path, &wave);
+                }
                 self.send(Command::Load(deck, audio));
                 self.correct_loudness(deck);
                 if position > 0.0 {
@@ -1707,9 +1729,17 @@ impl App {
         const TIMES_WIDTH: f32 = 96.0;
         let colour = style::deck_colour(deck);
         let disc = egui::Rect::from_min_size(area.min, egui::Vec2::splat(area.height()));
-        let dark = style::mixed(style::PANEL, colour, 0.25);
-        ui.painter().rect_filled(disc, 4.0, dark);
-        icons::paint(ui.painter(), Icon::Disc, disc.center(), 26.0, colour);
+        let track = self.decks[deck as usize].track.as_ref();
+        let cover = track.and_then(|track| self.library.cover(&track.path));
+        style::cover(ui.painter(), disc, cover, colour);
+        if cover.is_some() {
+            style::say(
+                ui,
+                disc,
+                ("deck cover", deck as usize),
+                &format!("Cover on deck {deck:?}"),
+            );
+        }
 
         let state = &self.decks[deck as usize];
         let bpm = area.with_min_x(area.right() - BPM_WIDTH);
@@ -1925,13 +1955,18 @@ impl App {
                     let track = deck.track.as_ref();
                     track.map(|track| track.path.as_path())
                 });
-                let can_add = self.picking.is_none();
-                let playing = self.going_on();
                 let is_large = self.large_library;
-                match self
-                    .library
-                    .show(ui, can_add, progress, loaded, playing, is_large)
-                {
+                let around = Around {
+                    can_add: self.picking.is_none(),
+                    analysing: progress,
+                    loaded,
+                    playing: self.going_on(),
+                    is_large,
+                    is_low: Self::is_low(ui),
+                    has_panel: Self::has_jogs(ui),
+                    chosen: self.chosen,
+                };
+                match self.library.show(ui, &around) {
                     Some(Request::AddFolder) => self.picking = Some(self.desktop.pick_folder()),
                     Some(Request::Analyse) => {
                         let files = self.library.to_analyse();
@@ -1943,6 +1978,7 @@ impl App {
                     }
                     Some(Request::StopAnalysing) => self.analysis = None,
                     Some(Request::NewNight) => self.new_night(),
+                    Some(Request::Load(deck)) => self.load_selected(deck),
                     Some(Request::Resize) => self.large_library = !is_large,
                     None => {}
                 }
@@ -2521,6 +2557,7 @@ impl eframe::App for App {
         self.update_night(elapsed);
         self.update_console(elapsed);
         self.update_version();
+        let is_reading_covers = self.library.update_covers(context);
         for deck in DeckId::ALL {
             self.update_speed(deck);
         }
@@ -2544,7 +2581,8 @@ impl eframe::App for App {
                 .decks
                 .iter()
                 .any(|deck| deck.is_loading() || deck.is_searching())
-            || self.library.is_reading();
+            || self.library.is_reading()
+            || is_reading_covers;
         let busy =
             is_playing || is_loading || self.sampler.is_playing() || meters.any(Meter::is_active);
         let refresh = if busy { 16 } else { 100 };

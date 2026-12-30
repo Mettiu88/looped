@@ -13,7 +13,8 @@ await copyFile(new URL('crates/looped/icon/looped.svg', repo), new URL('public/i
 // the narrow one the parts are smaller and can be read in the guide.
 const wide = {
   window: [0, 0, 1400, 1080],
-  'window-wheels': [216, 502, 968, 340]
+  'window-wheels': [216, 502, 968, 340],
+  'window-library': [0, 842, 1400, 238]
 }
 const narrow = {
   'window-top': [0, 0, 1160, 44],
@@ -22,8 +23,7 @@ const narrow = {
   'window-sampler': [0, 390, 1160, 110],
   'window-effects': [444, 508, 272, 272],
   'window-pads': [0, 216, 580, 168],
-  'window-mixer': [216, 502, 728, 340],
-  'window-library': [0, 842, 1160, 238]
+  'window-mixer': [216, 502, 728, 340]
 }
 // The pictures have two pixels for each point.
 const scale = 2

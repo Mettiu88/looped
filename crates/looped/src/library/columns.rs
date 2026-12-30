@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Column {
+    Cover,
     Title,
     Artist,
     Album,
@@ -18,6 +19,7 @@ pub enum Column {
     Year,
     Comment,
     Added,
+    Wave,
 }
 
 /// The title takes what the others leave, and never less than this if some can give way.
@@ -25,14 +27,18 @@ const TITLE: f32 = 170.0;
 const WIDTHS: RangeInclusive<f32> = 56.0..=500.0;
 /// Between a column and the next one.
 pub const GAP: f32 = 6.0;
+/// It is a square as high as the rows allow.
+const COVER: f32 = 32.0;
 
 impl Column {
     /// From left to right.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
+        Self::Cover,
         Self::Title,
         Self::Artist,
         Self::Album,
         Self::Genre,
+        Self::Wave,
         Self::Bpm,
         Self::Key,
         Self::Length,
@@ -41,18 +47,20 @@ impl Column {
         Self::Added,
     ];
     /// The ones that matter least first.
-    const GIVE_WAY: [Self; 7] = [
+    const GIVE_WAY: [Self; 8] = [
         Self::Comment,
         Self::Added,
         Self::Year,
         Self::Album,
         Self::Genre,
         Self::Length,
+        Self::Wave,
         Self::Artist,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Cover => "Cover",
             Self::Title => "Title",
             Self::Artist => "Artist",
             Self::Album => "Album",
@@ -63,6 +71,7 @@ impl Column {
             Self::Year => "Year",
             Self::Comment => "Comment",
             Self::Added => "Added",
+            Self::Wave => "Wave",
         }
     }
 
@@ -70,14 +79,21 @@ impl Column {
         matches!(self, Self::Title | Self::Bpm | Self::Key)
     }
 
+    /// The others are pictures.
+    pub fn is_text(self) -> bool {
+        !matches!(self, Self::Cover | Self::Wave)
+    }
+
     fn usual_width(self) -> f32 {
         match self {
+            Self::Cover => COVER,
             Self::Title => TITLE,
-            Self::Artist | Self::Album => 170.0,
+            Self::Wave => 100.0,
+            Self::Artist | Self::Album => 140.0,
             Self::Comment => 180.0,
-            Self::Genre => 100.0,
+            Self::Genre => 90.0,
             Self::Added => 92.0,
-            Self::Bpm | Self::Key | Self::Length => 66.0,
+            Self::Bpm | Self::Key | Self::Length => 58.0,
             Self::Year => 56.0,
         }
     }
@@ -96,7 +112,13 @@ pub struct Columns {
 impl Default for Columns {
     fn default() -> Self {
         Self {
-            shown: vec![Column::Artist, Column::Genre, Column::Length],
+            shown: vec![
+                Column::Cover,
+                Column::Artist,
+                Column::Genre,
+                Column::Wave,
+                Column::Length,
+            ],
             widths: Vec::new(),
         }
     }
@@ -131,7 +153,8 @@ impl Columns {
     /// `room` is that of all the columns. The title has to keep some.
     pub fn widen(&mut self, column: Column, by: f32, room: f32) {
         let layout = self.layout(room);
-        let title = layout.first().map_or(0.0, |(_, place)| place.span());
+        let title = layout.iter().find(|(column, _)| *column == Column::Title);
+        let title = title.map_or(0.0, |(_, place)| place.span());
         let width = self.width(column);
         let by = by.min((title - TITLE).max(0.0));
         let width = (width + by).clamp(*WIDTHS.start(), *WIDTHS.end());
@@ -193,12 +216,12 @@ mod tests {
             for pair in layout.windows(2) {
                 assert_eq!(pair[0].1.max, pair[1].1.min);
             }
-            if room >= 302.0 {
+            if room >= 318.0 {
                 assert!((layout.last().unwrap().1.max - room).abs() < 0.01);
-                assert!(layout[0].1.span() >= TITLE - 0.01);
+                assert!(layout[1].1.span() >= TITLE - 0.01);
             }
         }
-        let last = [Column::Title, Column::Bpm, Column::Key];
+        let last = [Column::Cover, Column::Title, Column::Bpm, Column::Key];
         assert_eq!(names(&columns, 0.0), last);
     }
 
@@ -207,9 +230,9 @@ mod tests {
         let mut columns = Columns::default();
         let width = |columns: &Columns| columns.width(Column::Genre);
         columns.widen(Column::Genre, 40.0, 850.0);
-        assert_eq!(width(&columns), 140.0);
+        assert_eq!(width(&columns), 130.0);
         columns.widen(Column::Genre, 5_000.0, 850.0);
-        assert_eq!(columns.layout(850.0)[0].1.span(), TITLE);
+        assert_eq!(columns.layout(850.0)[1].1.span(), TITLE);
         columns.widen(Column::Genre, -5_000.0, 850.0);
         assert_eq!(width(&columns), *WIDTHS.start());
     }

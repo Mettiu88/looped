@@ -2,16 +2,23 @@
 
 use std::fs::{self, File};
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::{Color32, Key, vec2};
+use image::ImageFormat::{Jpeg, Png};
 use looped::app::MIN_WINDOW_SIZE;
 use looped::library::Places;
+use looped::waveform_view::COLOURS;
 use rusqlite::Connection;
 
-use crate::files::{AudioFile, fixture, mp3_with_tags, new_path, tone_file};
+use crate::files::{
+    AudioFile, fixture, mp3_with_cover, mp3_with_tags, new_path, picture, song_file, tone_file,
+};
 use crate::library::{FakeSerato, Song};
-use crate::support::{CONSOLE, TestApp};
+use crate::support::{CONSOLE, TestApp, peak};
+
+/// Wide enough for the panel of the track.
+const WIDE: [f32; 2] = [1_400.0, 1_080.0];
 
 /// The columns that can be hidden.
 const COLUMNS: [&str; 7] = [
@@ -240,9 +247,263 @@ fn a_serato_without_some_columns_is_read_all_the_same() {
     serato.add(&file, song);
     serato.forget_columns(&["year", "comments", "length_ms"]);
     let mut app = TestApp::start_with_library(&serato.places());
-    app.choose_columns(&["Year", "Added"]);
+    app.choose_columns(&["Year", "Added", "Genre"]);
     app.wait_until("Tagged is of 1999");
     assert!(app.shows("Tagged was added on 2023-11-15"));
+}
+
+/// GLA-4
+#[test]
+fn covers_are_shown() {
+    let serato = FakeSerato::new();
+    let whole = picture([200, 30, 30], 700, Png);
+    let covers = [
+        ("Png", &whole[..]),
+        ("Jpeg", &picture([30, 200, 30], 300, Jpeg)),
+        ("Broken", &whole[..whole.len() / 2]),
+        ("Nonsense", b"nothing to see"),
+    ];
+    let mut files: Vec<_> = covers
+        .iter()
+        .map(|(title, cover)| (*title, mp3_with_cover(title, cover)))
+        .collect();
+    files.push(("Without", tone_file(220.0)));
+    for (title, file) in &files {
+        let song = Song {
+            title,
+            ..Default::default()
+        };
+        serato.add(file, song);
+    }
+    let mut app = TestApp::start_with_library(&serato.places());
+    app.resize(WIDE);
+    app.wait_until("Cover of Png");
+    app.wait_until("Cover of Jpeg");
+    for (title, file) in &files {
+        let has_cover = ["Png", "Jpeg"].contains(title);
+        app.click(&format!("{title}, "));
+        app.load("A", file);
+        if has_cover {
+            app.wait_until(&format!("Large cover of {title}"));
+            app.wait_until("Cover on deck A");
+        } else {
+            // Long enough to read it, if it were there.
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(5));
+                app.update();
+            }
+            assert!(!app.shows(&format!("Cover of {title}")), "{title}");
+            assert!(!app.shows("Large cover") && !app.shows("Cover on deck"));
+        }
+        assert!(app.is_enabled("Play A"), "{title}");
+    }
+    app.load("A", &files[0].1);
+    app.load("B", &files[1].1);
+    for text in [
+        "Cover of Png",
+        "Cover of Jpeg",
+        "Cover on deck A",
+        "Cover on deck B",
+    ] {
+        app.wait_until(text);
+    }
+    // Without the column they are still on the deck.
+    app.choose_columns(&["Cover"]);
+    assert!(!app.shows("Cover of Png"));
+    app.load("B", &files[1].1);
+    app.load("A", &files[0].1);
+    app.wait_until("Cover on deck A");
+    app.wait_until("Cover on deck B");
+}
+
+/// GLA-5
+#[test]
+fn waves_are_drawn() {
+    let folder = new_path("data");
+    let places = Places {
+        serato: folder.join("serato"),
+        data: folder.join("looped"),
+    };
+    let songs = folder.join("songs");
+    fs::create_dir_all(&songs).unwrap();
+    let song = song_file(44_100, 120.0, 0.25);
+    for name in ["one", "two"] {
+        fs::copy(&*song, songs.join(format!("{name}.wav"))).unwrap();
+    }
+    let mut app = TestApp::open(&[CONSOLE], &places, None);
+    app.add_folder(Some(&songs));
+    assert!(!app.shows("Wave of"));
+    app.load_with_beats("A", &songs.join("one.wav"));
+    assert!(app.shows("Wave of one.wav") && !app.shows("Wave of two.wav"));
+    let colours = app.colours("Wave of one.wav");
+    assert!(COLOURS.iter().any(|colour| colours.contains(colour)));
+    app.click("Analyse");
+    app.wait_until("Wave of two.wav");
+    app.wait_while("Analysing ");
+    app.click("Grid A");
+    app.click("Halve BPM A");
+    assert!(app.shows("(60.00)"));
+    app.click("Load A");
+    drop(app);
+
+    // They are found again, without the decks.
+    let database = Connection::open(places.data.join("looped.sqlite")).unwrap();
+    let no_decks = "DELETE FROM settings";
+    database.execute(no_decks, []).unwrap();
+    let app = TestApp::open(&[CONSOLE], &places, None);
+    let mut app = open_folder(app);
+    assert!(app.shows("Wave of one.wav") && app.shows("Wave of two.wav"));
+    app.click("Analyse");
+    assert!(app.shows("Nothing left to analyse"));
+    drop(app);
+
+    // As an older version had left them.
+    let change = "UPDATE track SET wave = NULL";
+    assert_eq!(database.execute(change, []).unwrap(), 2);
+    let mut app = open_folder(TestApp::open(&[CONSOLE], &places, None));
+    assert!(!app.shows("Wave of"));
+    app.click("Analyse");
+    app.wait_until("Wave of one.wav");
+    app.wait_until("Wave of two.wav");
+    app.wait_while("Analysing ");
+    app.load("A", &songs.join("one.wav"));
+    if !app.shows("Halve BPM A") {
+        app.click("Grid A");
+    }
+    assert!(app.shows("(60.00)"));
+}
+
+fn open_folder(mut app: TestApp) -> TestApp {
+    app.wait_for_library();
+    app.click("Folder songs (2)");
+    app
+}
+
+/// GLA-6
+#[test]
+fn the_panel_shows_the_selected_track() {
+    let serato = FakeSerato::new();
+    let files = [tone_file(220.0), tone_file(330.0)];
+    for (title, file) in ["One", "Two"].into_iter().zip(&files) {
+        let song = Song {
+            title,
+            artist: "Zoe",
+            album: "First",
+            comment: "Loud",
+            year: "1999",
+            bpm: Some(124.0),
+            key: Some("8A"),
+            ..Default::default()
+        };
+        serato.add(file, song);
+    }
+    serato.add(
+        &serato.folder.join("gone.mp3"),
+        Song {
+            title: "Gone",
+            ..Default::default()
+        },
+    );
+    let mut app = TestApp::start_with_library(&serato.places());
+    // Not in a narrower window.
+    app.resize([WIDE[0] - 1.0, WIDE[1]]);
+    assert!(!app.button_names().contains(&"Track panel".into()));
+    assert!(!app.shows("Choose a track to see it here"));
+    app.resize(WIDE);
+    assert!(app.shows("Choose a track to see it here"));
+    app.click("One, Zoe");
+    app.wait_until("124.0 BPM  ·  8A  ·  0:20  ·  1999");
+    assert!(app.shows("Selected track: One, Zoe, First, Loud"));
+    // From the browse knob.
+    app.console(&[[0xBF, 0x00, 1]]);
+    assert!(app.shows("Selected track: Two, Zoe"));
+
+    app.click("Load on deck B");
+    app.wait_for_loading();
+    assert!(app.is_enabled("Play B") && !app.is_enabled("Play A"));
+    assert!(app.shows("Large wave of Two"));
+    // The buttons are those of the chosen decks.
+    app.click("Choose deck C");
+    assert!(app.shows("Load on deck C") && !app.shows("Load on deck A"));
+    app.click("Gone, ");
+    assert!(!app.is_enabled("Load on deck B"));
+
+    app.click("Two, Zoe");
+    // Only whole rows, even in the lowest window.
+    app.search("Zoe");
+    for height in [1_080.0, 940.0, 784.0, 640.0] {
+        app.resize([WIDE[0], height]);
+        assert!(app.shows("Selected track: Two"), "{height}");
+        app.assert_everything_fits();
+        app.click("Large library");
+        app.assert_everything_fits();
+        app.click("Large library");
+    }
+    app.click("Track panel");
+    assert!(!app.shows("Selected track"));
+    app.assert_everything_fits();
+    drop(app);
+    let mut app = TestApp::start_with_library(&serato.places());
+    app.resize(WIDE);
+    app.click("One, Zoe");
+    assert!(!app.shows("Selected track"));
+    app.click("Track panel");
+    assert!(app.shows("Selected track: One"));
+}
+
+/// GLA-10
+#[test]
+fn a_large_library_with_covers_stays_fast() {
+    // More files than covers are kept, each one with its own.
+    const FILES: usize = 1_000;
+    let serato = FakeSerato::new();
+    let cover = picture([200, 30, 30], 600, Jpeg);
+    let first = mp3_with_cover("Song", &cover);
+    let folder = first.parent().unwrap();
+    let files: Vec<_> = (0..FILES)
+        .map(|number| {
+            let file = folder.join(format!("{number}.mp3"));
+            fs::hard_link(&*first, &file).unwrap();
+            file
+        })
+        .collect();
+    serato.add_all((0..10_000).map(|number| (&*files[number % FILES], number)));
+    drop(TestApp::start_with_library(&serato.places()));
+    let database = Connection::open(serato.places().data.join("looped.sqlite")).unwrap();
+    database.execute_batch("BEGIN").unwrap();
+    let wave: Vec<u8> = (0..512 * 3).map(|index| index as u8).collect();
+    for file in &files {
+        let insert = "INSERT INTO track (path, wave) VALUES (?, ?)";
+        let values = rusqlite::params![looped::database::key(file), wave];
+        database.execute(insert, values).unwrap();
+    }
+    database.execute_batch("COMMIT").unwrap();
+    drop(database);
+
+    let mut app = TestApp::start_with_library(&serato.places());
+    app.resize(WIDE);
+    assert!(app.shows("10000 tracks"));
+    app.load("A", &tone_file(220.0));
+    app.click("Play A");
+    app.wait_until("Cover of Track 0");
+    assert!(app.shows("Wave of Track 0"));
+    let (start, mut longest, mut heard) = (Instant::now(), Duration::ZERO, Vec::new());
+    for _ in 0..120 {
+        let frame = Instant::now();
+        app.send_from_console(&[&[0xBF, 0x00, 1]]);
+        heard.extend(app.play_along(1.0 / 60.0));
+        longest = longest.max(frame.elapsed());
+    }
+    // As much as for a library without pictures.
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+    assert!(longest < Duration::from_millis(250), "{longest:?}");
+    assert!(heard[2_000..].chunks(441).all(|block| peak(block) > 0.05));
+    // What is in sight at the end arrives too.
+    let last = app.selected().unwrap().replace(", ", "");
+    assert_ne!(last, "Track 0");
+    app.wait_until(&format!("Cover of {last}"));
+    app.wait_until(&format!("Large cover of {last}"));
 }
 
 /// GLA-9
@@ -252,7 +513,13 @@ fn nothing_is_written_in_the_files() {
     let folder = new_path("music");
     fs::create_dir_all(&*folder).unwrap();
     let song = folder.join("song.mp3");
-    fs::copy(&*tagged("1999", "Loud"), &song).unwrap();
+    let cover = [&b"\0image/png\0\x03\0"[..], &picture([9, 9, 200], 90, Png)].concat();
+    let file = mp3_with_tags(&[
+        (b"TIT2", b"\0Tagged"),
+        (b"TYER", b"\x001999"),
+        (b"APIC", &cover),
+    ]);
+    fs::copy(&*file, &song).unwrap();
     serato.add(
         &song,
         Song {
@@ -275,13 +542,19 @@ fn nothing_is_written_in_the_files() {
     let before = state();
     assert_eq!(before.len(), 3);
     let mut app = TestApp::start_with_library(&serato.places());
+    app.resize([1_920.0, 1_080.0]);
     app.choose_columns(&["Year", "Comment", "Added"]);
     app.wait_until("Tagged is of 1999");
+    app.click("Analyse");
+    app.wait_while("Analysing ");
+    app.wait_until("Wave of Tagged");
     app.click("Year");
     app.click("Tagged, ");
     app.click("Load A");
     app.wait_for_loading();
     app.wait_while("Looking for the beat...");
+    app.wait_until("Large cover of Tagged");
+    app.wait_until("Cover on deck A");
     drop(app);
     assert!(before == state());
 }

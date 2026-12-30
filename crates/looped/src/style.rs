@@ -267,6 +267,23 @@ pub fn say(ui: &egui::Ui, rect: Rect, id: impl std::hash::Hash + std::fmt::Debug
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
 }
 
+/// A cover, or a disc for the tracks that have none.
+pub fn cover(painter: &Painter, rect: Rect, cover: Option<egui::TextureId>, colour: Color32) {
+    let Some(cover) = cover else {
+        painter.rect_filled(rect, RADIUS, mixed(PANEL, colour, 0.25));
+        return icons::paint(
+            painter,
+            Icon::Disc,
+            rect.center(),
+            rect.width() / 2.0,
+            colour,
+        );
+    };
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let shape = egui::epaint::RectShape::filled(rect, RADIUS, Color32::WHITE);
+    painter.add(shape.with_texture(cover, whole));
+}
+
 /// A field to write in, with a light edge while it is used.
 pub fn field(ui: &mut egui::Ui, field: egui::TextEdit) -> egui::Response {
     let shown = ui.scope(|ui| {

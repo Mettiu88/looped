@@ -16,10 +16,11 @@ use crate::library::{Change, FileInfo, Known, List, Night, Played, Record, Saved
 use crate::points::{Kind, Point, Points, SLOTS};
 use crate::sampler::{Mode, Sample};
 use crate::settings::Settings;
+use crate::waveform::Wave;
 
 const FILE: &str = "looped.sqlite";
 /// To be increased with every change of the tables.
-const VERSION: i64 = 8;
+const VERSION: i64 = 9;
 /// Since version 1.
 const TRACKS: &str = "
     CREATE TABLE track (
@@ -107,6 +108,9 @@ const FILES: &str = "
         comment TEXT NOT NULL
     );";
 
+/// Since version 9. The columns of the wave shown in the library, three bytes each.
+const WAVES: &str = "ALTER TABLE track ADD COLUMN wave BLOB;";
+
 pub struct Database {
     connection: Connection,
 }
@@ -154,6 +158,7 @@ impl Database {
                 LISTS,
                 ROUGH_BPM,
                 FILES,
+                WAVES,
             ];
             for (since, tables) in (1..).zip(all) {
                 if version < since {
@@ -216,6 +221,23 @@ impl Database {
             Ok((row.get(0)?, known))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The waves of the tracks that were analysed or loaded, by the key of their path.
+    pub fn waves(&self) -> Result<HashMap<String, Wave>> {
+        let query = "SELECT path, wave FROM track WHERE wave IS NOT NULL";
+        let mut statement = self.connection.prepare(query)?;
+        let rows = statement.query_map([], |row| {
+            let columns = row.get_ref(1)?.as_blob()?.as_chunks().0.to_vec();
+            Ok((row.get(0)?, columns))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn save_wave(&self, path: &Path, wave: &Wave) -> Result<()> {
+        let query = "INSERT INTO track (path, wave) VALUES (?1, ?2)
+            ON CONFLICT (path) DO UPDATE SET wave = ?2";
+        self.save(query, params![key(path), wave.as_flattened()])
     }
 
     /// Saves the result of the analysis. Corrections stay.
@@ -790,6 +812,13 @@ mod tests {
             database.save_change(&change).unwrap();
         }
         assert_eq!(database.lists().unwrap().files, files.into_iter().collect());
+
+        assert!(database.waves().unwrap().is_empty());
+        let wave = vec![[1, 2, 3], [255, 0, 4]];
+        database.save_wave(Path::new("song"), &wave).unwrap();
+        let waves = database.waves().unwrap();
+        assert_eq!(waves, [("song".into(), wave)].into());
+        assert_eq!(database.all_known().unwrap()["song"].bpm, Some(128.0));
     }
 
     #[test]

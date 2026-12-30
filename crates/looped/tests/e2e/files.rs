@@ -288,6 +288,22 @@ pub fn mp3_with_tags(fields: &[(&[u8; 4], &[u8])]) -> AudioFile {
     tagged_mp3(fields, &[])
 }
 
+/// The same with a title, and with these bytes as its cover.
+pub fn mp3_with_cover(title: &str, cover: &[u8]) -> AudioFile {
+    let title = [b"\0", title.as_bytes()].concat();
+    let cover = [b"\0image/\0\x03\0", cover].concat();
+    mp3_with_tags(&[(b"TIT2", &title), (b"APIC", &cover)])
+}
+
+/// A picture of one colour, as it is written in a file.
+pub fn picture(colour: [u8; 3], side: u32, format: image::ImageFormat) -> Vec<u8> {
+    let picture = image::RgbImage::from_pixel(side, side, image::Rgb(colour));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let picture = image::DynamicImage::from(picture);
+    picture.write_to(&mut bytes, format).unwrap();
+    bytes.into_inner()
+}
+
 /// `header` is what comes before the sound.
 fn tagged_mp3(fields: &[(&[u8; 4], &[u8])], header: &[u8]) -> AudioFile {
     let mut frames = Vec::new();

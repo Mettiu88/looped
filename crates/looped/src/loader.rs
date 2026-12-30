@@ -20,7 +20,9 @@ use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::meta::{MetadataOptions, RawValue, StandardTag, Tag};
+use symphonia::core::meta::{
+    MetadataOptions, RawValue, StandardTag, StandardVisualKey, Tag, Visual,
+};
 
 pub const EXTENSIONS: [&str; 6] = ["mp3", "wav", "aiff", "aif", "flac", "m4a"];
 
@@ -177,6 +179,19 @@ fn is_for_people(comment: &Tag) -> bool {
         _ => None,
     });
     !names.any(|name| name.starts_with("iTun"))
+}
+
+/// The picture inside a file, as it is written there. None if there is none.
+pub fn read_cover(path: &Path) -> Result<Option<Box<[u8]>>> {
+    let mut format = open(path)?;
+    let mut metadata = format.metadata();
+    let Some(revision) = metadata.skip_to_latest() else {
+        return Ok(None);
+    };
+    let visuals = &revision.media.visuals;
+    let is_front = |visual: &&Visual| visual.usage == Some(StandardVisualKey::FrontCover);
+    let cover = visuals.iter().find(is_front).or(visuals.first());
+    Ok(cover.map(|cover| cover.data.clone()))
 }
 
 fn open(path: &Path) -> Result<Box<dyn FormatReader>> {

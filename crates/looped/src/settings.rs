@@ -37,6 +37,8 @@ pub struct Settings {
     pub source: String,
     pub order: Option<(Column, bool)>,
     pub columns: Columns,
+    /// The panel of the track, beside the library.
+    pub shows_panel: bool,
     pub preferences: Preferences,
 }
 
@@ -61,6 +63,7 @@ impl Default for Settings {
             source: String::new(),
             order: None,
             columns: Columns::default(),
+            shows_panel: true,
             preferences: Preferences::default(),
         }
     }

@@ -106,6 +106,20 @@ impl FakeSerato {
         self.database.last_insert_rowid()
     }
 
+    /// Many tracks, each with its file and its number.
+    pub fn add_all<'a>(&self, tracks: impl Iterator<Item = (&'a Path, usize)>) {
+        self.database.execute_batch("BEGIN").unwrap();
+        for (file, number) in tracks {
+            let title = format!("Track {number}");
+            let song = Song {
+                title: &title,
+                ..Default::default()
+            };
+            self.add(file, song);
+        }
+        self.database.execute_batch("COMMIT").unwrap();
+    }
+
     /// As if this version of Serato did not have them.
     pub fn forget_columns(&self, names: &[&str]) {
         for name in names {

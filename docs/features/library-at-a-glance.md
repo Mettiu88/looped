@@ -1,6 +1,6 @@
 # Library at a glance
 
-> **Work in progress.** Ready: the columns Artist, Album, Genre, Length, Year, Comment and Added, and what the files say (GLA-1, 2, 3, 9 and 11). Still to come: covers, waves and the panel, with the higher rows, then ratings and plays.
+> **Work in progress.** Still to come: ratings and plays, with their columns and their place in the panel (GLA-7 and 8). Everything else is ready.
 
 ## What it does
 
@@ -27,9 +27,9 @@ Makes a track easy to recognise and to judge before it is loaded: cover, shape o
 
 - A right click on the headings chooses which ones to show, and **Usual columns** goes back to those of the first start. Dragging the edge of a heading changes its width. Both are remembered.
 - A click on a heading sorts, as before, for every column but Cover and Wave. Tracks without a value go last, in both directions.
-- When there is no room, columns disappear by themselves, the ones that matter least first: Comment, Added, Last played, Plays, Year, Album, Genre, Rating, Length, Wave, Artist. They come back with the room. Title, BPM and Key never disappear.
+- When there is no room, columns disappear by themselves, the ones that matter least first: Comment, Added, Last played, Plays, Year, Album, Genre, Rating, Length, Wave, Artist. They come back with the room, and the menu of the columns says when some are left out. Title, BPM and Key never disappear.
 - The search looks in the comment too.
-- Rows are 28 points high instead of 24, to make room for cover and wave.
+- Rows are 28 points high instead of 24, to make room for cover and wave. In a [low window](low-windows.md) they stay at 24, where every track counts.
 
 ### Where the information comes from
 
@@ -44,7 +44,7 @@ Makes a track easy to recognise and to judge before it is loaded: cover, shape o
 - On the right of the list, 260 points wide, for the **selected track**: large cover, title, artist, album, wave, BPM, key, length, year, comment, rating, plays, and a button to load it on each chosen deck.
 - It follows the selection, also when it is moved from the console.
 - It is there in windows at least **1400 points** wide, like the [jog wheels](jogs.md). A button in the bar of the library hides it, and is remembered. In a narrower window neither is there.
-- In a low library it shows what fits: cover, title, wave and buttons first.
+- In a low library it shows what fits: cover, title and buttons first, then the wave, then the rest.
 - The cover of a loaded track is shown on its deck too, in place of the disc.
 
 ### Ratings and plays

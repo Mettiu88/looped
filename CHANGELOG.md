@@ -7,6 +7,8 @@ What changes for who uses looped. Versions follow [Semantic Versioning](https://
 - Controls and lights of the Numark Mixtrack Pro FX. **Nobody has tried them on a real one yet**: if you have it, tell us how it goes.
 - The window says which console is connected. Other Mixtracks are no longer taken for a Platinum FX: they work as sound cards only.
 - The library shows the length of the tracks, and can show year, comment and date of addition. A right click on the headings chooses the columns, and dragging their edges changes the width. The album is hidden at first.
+- Covers in the library and on the decks, and the wave of each track in the list. Press **Analyse** once more to draw the waves of the tracks you had already analysed: BPM, key and your corrections stay.
+- A panel on the right of the library shows the selected track in large, with buttons to load it. It needs a window at least 1400 points wide, and a button hides it.
 - The search looks in the comments too.
 - Dragging a track inside a crate of Serato says why it does not move: only playlists can be put in order.
 

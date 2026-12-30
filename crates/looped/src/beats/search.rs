@@ -12,6 +12,7 @@ use super::{Tempo, find_tempo};
 use crate::desktop::lower_priority;
 use crate::key::{Key, find_key};
 use crate::loader::decode_file;
+use crate::waveform::{Wave, Waveform};
 
 /// Tracks looked at together: each one takes about 100 MB while it is.
 const MOST_TOGETHER: usize = 4;
@@ -78,7 +79,7 @@ pub struct Batch {
     /// Files that cannot be read, among those done.
     pub unread: usize,
     /// None instead of the result for files that cannot be read.
-    results: Receiver<(PathBuf, Option<Found>)>,
+    results: Receiver<(PathBuf, Option<(Found, Wave)>)>,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -97,7 +98,10 @@ impl Batch {
                 let next = || files.lock().ok()?.next();
                 while let Some(file) = next() {
                     let track = decode_file(&file, &cancelled);
-                    let found = track.map(|track| Found::look(&track, &cancelled));
+                    let found = track.map(|track| {
+                        let wave = Waveform::new(track.frames(), track.sample_rate()).wave();
+                        (Found::look(&track, &cancelled), wave)
+                    });
                     if cancelled.load(Relaxed) || sender.send((file, found.ok())).is_err() {
                         return;
                     }
@@ -114,7 +118,7 @@ impl Batch {
     }
 
     /// The next file that was looked at, if any.
-    pub fn result(&mut self) -> Option<(PathBuf, Option<Found>)> {
+    pub fn result(&mut self) -> Option<(PathBuf, Option<(Found, Wave)>)> {
         match self.results.try_recv() {
             Ok(result) => {
                 self.done += 1;

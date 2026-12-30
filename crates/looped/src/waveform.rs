@@ -9,9 +9,13 @@ const CROSSOVERS_HZ: [f64; 2] = [200.0, 2_500.0];
 const COLUMNS_PER_SECOND: u32 = 300;
 /// More than the pixels it is drawn on.
 const OVERVIEW_COLUMNS: usize = 1_024;
+/// Of the wave in the library.
+const WAVE_COLUMNS: usize = 512;
 
 /// Peak of bass, mids and treble, from 0 to 255.
 pub type Column = [u8; 3];
+/// The whole track, small enough to be kept for every track of the library.
+pub type Wave = Vec<Column>;
 
 pub struct Waveform {
     columns: Vec<Column>,
@@ -37,13 +41,16 @@ impl Waveform {
                 peaks.map(|peak| (peak.min(1.0) * 255.0).round() as u8)
             })
             .collect();
-        let per_overview_column = columns.len().div_ceil(OVERVIEW_COLUMNS).max(1);
-        let overview = columns.chunks(per_overview_column).map(highest).collect();
+        let overview = in_groups(&columns, OVERVIEW_COLUMNS).collect();
         Self {
             columns,
             columns_per_second: f64::from(sample_rate) / frames_per_column as f64,
             overview,
         }
+    }
+
+    pub fn wave(&self) -> Wave {
+        in_groups(&self.overview, WAVE_COLUMNS).collect()
     }
 
     /// The part between two times in seconds, in groups no shorter than `shortest`
@@ -67,6 +74,12 @@ impl Waveform {
             (time(start)..time(start + columns.len()), highest(columns))
         })
     }
+}
+
+/// The same columns in `most` groups at most, as long as each other but the last one.
+pub fn in_groups(columns: &[Column], most: usize) -> impl Iterator<Item = Column> {
+    let group = columns.len().div_ceil(most.max(1)).max(1);
+    columns.chunks(group).map(highest)
 }
 
 fn highest(columns: &[Column]) -> Column {
@@ -220,5 +233,9 @@ mod tests {
         let third = overview.len() / 3;
         assert_eq!(overview[third / 2], [0; 3]);
         assert!(overview[2 * third][1] > 115 && overview.last().unwrap()[1] > 115);
+        let wave = tone(700.0, 44_100).wave();
+        assert!((WAVE_COLUMNS / 2..=WAVE_COLUMNS).contains(&wave.len()));
+        assert_eq!(wave[wave.len() / 6], [0; 3]);
+        assert!(wave[wave.len() * 2 / 3][1] > 115);
     }
 }

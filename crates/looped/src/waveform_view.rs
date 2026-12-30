@@ -9,7 +9,7 @@ use eframe::egui::{
 use crate::beats::Grid;
 use crate::pads::{colour, text_on};
 use crate::points::{Kind, Points};
-use crate::waveform::{Column, Waveform};
+use crate::waveform::{Column, Waveform, in_groups};
 use crate::wheel::Wheel;
 
 /// Bass, mids and treble: from dark to light, so that they differ in more than the hue.
@@ -271,6 +271,18 @@ fn background(ui: &egui::Ui, rect: Rect) -> Painter {
 }
 
 /// Adds a bar for each band, the highest behind, so that none is hidden.
+/// The whole track in the library, one column for each point.
+pub fn small(painter: &Painter, rect: Rect, wave: &[Column]) {
+    let columns: Vec<_> = in_groups(wave, rect.width() as usize).collect();
+    let width = rect.width() / columns.len().max(1) as f32;
+    let mut mesh = Mesh::default();
+    for (index, column) in columns.into_iter().enumerate() {
+        let left = rect.left() + index as f32 * width;
+        add_column(&mut mesh, rect, left, left + width, column, COLOURS);
+    }
+    painter.add(mesh);
+}
+
 fn add_column(
     mesh: &mut Mesh,
     rect: Rect,

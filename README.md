@@ -19,6 +19,7 @@ When a new version comes out looped tells you, and installs it only when you pre
 ## What it does
 
 - **Finds your music:** add your folders, search as you type, load with the mouse or from the console.
+- **Shows what a track is like before it is loaded:** its cover, the wave of the whole track, length, year and comment, in columns that you choose.
 - **Brings what you already have:** if you use Serato DJ, its library and crates are there, with the cues and loops saved in your MP3s.
 - **Helps during the night:** a queue of what comes next, playlists of your own, a mark on what was already played, the history of past nights, and **Matches**, which leaves in sight only the tracks that go well with the one playing.
 - **Plays your files:** MP3, WAV, AIFF, FLAC and M4A (AAC), up to 30 minutes long. They are only read, never modified.

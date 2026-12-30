@@ -5,6 +5,7 @@ pub mod audio;
 pub mod beats;
 mod channel;
 pub mod console;
+mod covers;
 pub mod database;
 mod deck;
 pub mod desktop;

@@ -37,6 +37,8 @@ pub enum Icon {
     Gear,
     /// Up and down, to take more room.
     Taller,
+    /// A part on the right.
+    Panel,
 }
 
 /// Paints an icon around a point.
@@ -67,6 +69,12 @@ pub fn paint(painter: &Painter, icon: Icon, centre: Pos2, size: f32, colour: Col
     };
     match icon {
         Icon::Play => shape(&[(6.0, 3.0), (21.0, 12.0), (6.0, 21.0)]),
+        Icon::Panel => {
+            block(3.0, 4.0, 12.0, 6.0);
+            block(3.0, 18.0, 12.0, 20.0);
+            block(3.0, 4.0, 5.0, 20.0);
+            block(14.0, 4.0, 21.0, 20.0);
+        }
         Icon::Pause => {
             block(5.0, 4.0, 10.5, 20.0);
             block(13.5, 4.0, 19.0, 20.0);

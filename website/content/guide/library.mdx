@@ -2,13 +2,13 @@ import { Shot } from '../../components/shot'
 
 # Library
 
-<Shot file="window-library" width={1160} height={238} alt="The library: sources on the left, tracks on the right" />
+<Shot file="window-library" width={1400} height={238} alt="The library: sources on the left, tracks with their covers and waves in the middle, the selected track in large on the right" />
 
 On the left you choose where to look: the queue, your playlists, your folders, Serato and its crates, the history. On the right there are the tracks.
 
 ## Prepare it once
 
-Choose a folder and press **Analyse**. looped finds BPM, key and loudness of every track in it. You can keep mixing meanwhile, and each track is analysed only once.
+Choose a folder and press **Analyse**. looped finds BPM and key of every track in it, and draws its wave. You can keep mixing meanwhile, and each track is analysed only once.
 
 ## Find a track
 
@@ -17,6 +17,14 @@ Choose a folder and press **Analyse**. looped finds BPM, key and loudness of eve
 - Press **Matches** to leave only the tracks that go well with the one playing: a key that agrees, and a BPM within 6%.
 
 A mark beside the key says that a track agrees with the one playing, also without Matches.
+
+## See what a track is like
+
+- The **cover** is the one inside the file. A track without one shows a disc.
+- The **wave** is the whole track at a glance: where it is quiet, where it is full, how long the intro is. It appears after **Analyse**, or the first time you load the track.
+- The **panel** on the right shows the selected track in large, with buttons to load it. It needs a window at least 1400 points wide. The button beside the one with two arrows hides it.
+
+If you analysed your tracks with an older version, press **Analyse** once more to draw their waves. BPM, key and what you corrected stay.
 
 ## Choose the columns
 

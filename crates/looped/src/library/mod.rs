@@ -4,13 +4,14 @@ mod columns;
 mod details;
 mod folder;
 mod lists;
+mod panel;
 mod serato;
 mod view;
 
 pub use columns::{Column, Columns};
 pub use details::{FileInfo, year};
 pub use lists::{Change, List, Night, Played, Record, Saved};
-pub use view::{Dragged, Request};
+pub use view::{Around, Dragged, Request};
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -23,11 +24,14 @@ use anyhow::{Context, Result};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::beats;
+use crate::covers::{Covers, Size};
 use crate::database::key;
 use crate::key::Key;
 use crate::loader::{Tags, file_name};
 use crate::preferences::Preferences;
+use crate::waveform::Wave;
 use details::{AllDetails, Wanted};
+use eframe::egui;
 use lists::QUEUE;
 use looped_engine::DeckId;
 
@@ -195,6 +199,11 @@ pub struct Library {
     /// There are files that nobody has looked into.
     wants_details: bool,
     pub columns: Columns,
+    covers: Covers,
+    /// By the keys of the paths.
+    waves: HashMap<String, Wave>,
+    /// Whether the panel of the track is there, in a window that has room for it.
+    pub shows_panel: bool,
     /// The tracks analysed by looped, by the key of their path.
     analysed: HashMap<String, Known>,
     /// Why there is nothing from Serato, or why the folders cannot be saved.
@@ -221,7 +230,12 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn new(places: Places, analysed: HashMap<String, Known>, mut saved: Saved) -> Self {
+    pub fn new(
+        places: Places,
+        analysed: HashMap<String, Known>,
+        waves: HashMap<String, Wave>,
+        mut saved: Saved,
+    ) -> Self {
         let usual = Preferences::default();
         let mut library = Self {
             close_tempo: usual.close_tempo,
@@ -242,6 +256,9 @@ impl Library {
             details: AllDetails::new(std::mem::take(&mut saved.files)),
             wants_details: true,
             columns: Columns::default(),
+            covers: Covers::default(),
+            waves,
+            shows_panel: true,
             analysed,
             message: None,
             analysis_ended: None,
@@ -265,6 +282,7 @@ impl Library {
     /// Reads everything again, in the background.
     pub fn refresh(&mut self) {
         self.message = None;
+        self.covers.forget();
         self.wants_details = true;
         let folders = fs::read_to_string(self.places.data.join(FOLDERS_FILE)).unwrap_or_default();
         let is_own = |source: &Source| source.is_own();
@@ -525,14 +543,35 @@ impl Library {
         self.analysed.entry(key(path)).or_default().key = Some(found);
     }
 
-    /// The tracks of the chosen source that looped has not analysed yet, or whose key was not
-    /// looked for at the time.
+    /// Takes the covers that were read. Returns whether some are still to come.
+    pub fn update_covers(&mut self, context: &egui::Context) -> bool {
+        self.covers.update(context);
+        self.covers.is_reading()
+    }
+
+    /// None until it is read, and for the files without one.
+    pub fn cover(&mut self, path: &Path) -> Option<egui::TextureId> {
+        self.covers.get(&key(path), path, Size::Small)
+    }
+
+    /// Returns whether it is not the one that was already there.
+    pub fn set_wave(&mut self, path: &Path, wave: &Wave) -> bool {
+        let known = self.waves.entry(key(path)).or_default();
+        let is_new = known != wave;
+        if is_new {
+            known.clone_from(wave);
+        }
+        is_new
+    }
+
+    /// The tracks of the chosen source that looped has not analysed yet, or whose key or wave
+    /// were not made at the time.
     pub fn to_analyse(&self) -> Vec<PathBuf> {
         let tracks = self.sources.get(self.source).map(|source| &source.tracks);
         let tracks = tracks.into_iter().flatten();
         let is_known = |entry: &Entry| {
             let known = self.analysed.get(&entry.key);
-            known.is_some_and(|known| known.key.is_some())
+            known.is_some_and(|known| known.key.is_some()) && self.waves.contains_key(&entry.key)
         };
         let missing = |entry: &&Arc<Entry>| entry.exists && !is_known(entry);
         tracks.filter(missing).map(|e| e.path.clone()).collect()
@@ -731,6 +770,7 @@ fn value(
     let hundredths = |value: f64| Value::Number((value * 100.0).round() as i64);
     let details = details.of(entry);
     match column {
+        Column::Cover | Column::Wave => None,
         Column::Title => text(&entry.title),
         Column::Artist => text(&entry.artist),
         Column::Album => text(&entry.album),
