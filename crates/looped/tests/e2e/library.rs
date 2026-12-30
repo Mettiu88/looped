@@ -16,7 +16,8 @@ const SCHEMA: &str = "
     CREATE TABLE connection (location_id INTEGER PRIMARY KEY, database_uri TEXT);
     CREATE TABLE asset (id INTEGER PRIMARY KEY, location_id INTEGER, portable_id TEXT,
         type TEXT, name TEXT, artist TEXT, album TEXT, genre TEXT, bpm REAL,
-        key TEXT, is_missing INTEGER);
+        key TEXT, is_missing INTEGER, year TEXT, comments TEXT, time_added INTEGER,
+        length_ms INTEGER, length_sec INTEGER);
     CREATE TABLE container (id INTEGER PRIMARY KEY, parent_id INTEGER, name TEXT,
         type INTEGER, list_order INTEGER, space_id INTEGER);
     CREATE TABLE location_container (id INTEGER PRIMARY KEY, container_id INTEGER,
@@ -42,6 +43,11 @@ pub struct Song<'a> {
     pub genre: &'a str,
     pub bpm: Option<f64>,
     pub key: Option<&'a str>,
+    pub year: &'a str,
+    pub comment: &'a str,
+    /// In seconds since 1970. 0 if it is not known.
+    pub added: i64,
+    pub seconds: Option<i64>,
 }
 
 impl FakeSerato {
@@ -80,8 +86,9 @@ impl FakeSerato {
             .skip_while(|c| !matches!(c, std::path::Component::Normal(_)))
             .collect();
         let relative = relative.display().to_string().replace('\\', "/");
-        let insert = "INSERT INTO asset (location_id, portable_id, type, name, artist, album, genre, bpm, key, is_missing)
-            VALUES (1, ?, 'audio', ?, ?, ?, ?, ?, ?, 1)";
+        let insert = "INSERT INTO asset (location_id, portable_id, type, name, artist, album, genre, bpm, key, is_missing,
+                year, comments, time_added, length_sec)
+            VALUES (1, ?, 'audio', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)";
         let values = params![
             relative,
             song.title,
@@ -89,10 +96,22 @@ impl FakeSerato {
             song.album,
             song.genre,
             song.bpm,
-            song.key
+            song.key,
+            song.year,
+            song.comment,
+            song.added,
+            song.seconds
         ];
         self.database.execute(insert, values).unwrap();
         self.database.last_insert_rowid()
+    }
+
+    /// As if this version of Serato did not have them.
+    pub fn forget_columns(&self, names: &[&str]) {
+        for name in names {
+            let change = format!("ALTER TABLE asset DROP COLUMN {name}");
+            self.database.execute(&change, []).unwrap();
+        }
     }
 
     pub fn add_crate(&self, number: i64, name: &str, inside: i64, tracks: &[i64]) {
@@ -319,6 +338,7 @@ fn columns_sort_the_tracks() {
     expect(&app, [0, 2, 1, 3]);
     app.click("Genre");
     expect(&app, [0, 1, 2, 3]);
+    app.choose_columns(&["Album"]);
     app.click("Album");
     expect(&app, [0, 1, 2, 3]);
 }

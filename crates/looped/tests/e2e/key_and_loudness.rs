@@ -328,6 +328,7 @@ fn old_tracks_get_their_key() {
             DROP TABLE playlist_track;
             DROP TABLE night;
             DROP TABLE played;
+            DROP TABLE file;
             DELETE FROM settings;
             PRAGMA user_version = 4;",
         )

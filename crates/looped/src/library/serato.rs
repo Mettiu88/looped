@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
+use super::details::{Written, year};
 use super::{Entry, Kind, Places, Source, root};
 use crate::key::Key;
 use crate::loader::Tags;
@@ -19,9 +20,11 @@ pub const WHOLE: &str = "Serato library";
 const RECENT_CHANGES: &str = "master.sqlite-wal";
 
 const TRACKS: &str = "
-    SELECT asset.id, portable_id, name, artist, album, genre, bpm, database_uri, asset.key
+    SELECT asset.id, portable_id, name, artist, album, genre, bpm, database_uri, asset.key, {more}
     FROM asset LEFT JOIN connection ON connection.location_id = asset.location_id
     WHERE asset.type = 'audio' ORDER BY asset.id";
+/// Nice to have: without one of them the rest is read all the same.
+const MORE: [&str; 5] = ["year", "comments", "time_added", "length_ms", "length_sec"];
 const CRATES: &str = "
     SELECT container.id, parent_id, container.name
     FROM container JOIN space ON space.id = container.space_id
@@ -35,21 +38,28 @@ const CRATE_TRACKS: &str = "
 /// Held by whoever is using the copy. "Refresh library" may come while it is being read.
 static COPY: Mutex<()> = Mutex::new(());
 
-/// The whole library, then its crates. Nothing for who does not use Serato.
-pub fn read(places: &Places) -> Result<Vec<Source>> {
+/// What Serato has: the whole library, then its crates, and what it knows of each track.
+#[derive(Default)]
+pub struct Found {
+    pub sources: Vec<Source>,
+    pub written: HashMap<String, Written>,
+}
+
+/// Nothing for who does not use Serato.
+pub fn read(places: &Places) -> Result<Found> {
     let _alone = COPY.lock().unwrap_or_else(PoisonError::into_inner);
     let original = places.serato.join(DATABASE);
     if !original
         .try_exists()
         .context("Cannot read the Serato library")?
     {
-        return Ok(Vec::new());
+        return Ok(Found::default());
     }
     let copy = copy(places).context("Cannot copy the Serato library")?;
-    let sources = read_copy(&copy, &original).context("Cannot read the Serato library");
+    let found = read_copy(&copy, &original).context("Cannot read the Serato library");
     // It is made again every time.
     let _ = fs::remove_dir_all(copy.parent().unwrap_or(&copy));
-    sources
+    found
 }
 
 fn copy(places: &Places) -> Result<PathBuf> {
@@ -66,11 +76,12 @@ fn copy(places: &Places) -> Result<PathBuf> {
     Ok(folder.join(DATABASE))
 }
 
-fn read_copy(copy: &Path, original: &Path) -> Result<Vec<Source>> {
+fn read_copy(copy: &Path, original: &Path) -> Result<Found> {
     let database = Connection::open(copy)?;
+    let mut written = HashMap::new();
     let mut tracks = HashMap::new();
     let mut all = Vec::new();
-    let mut statement = database.prepare(TRACKS)?;
+    let mut statement = database.prepare(&TRACKS.replace("{more}", &more_columns(&database)?))?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         // Paths do not say the drive: it is that of the database they come from.
@@ -97,6 +108,19 @@ fn read_copy(copy: &Path, original: &Path) -> Result<Vec<Source>> {
             written_key: text(8)?.as_deref().and_then(Key::read),
             ..Entry::new(path, tags, exists)
         });
+        let comment = text(10)?.unwrap_or_default();
+        let positive = |column| -> rusqlite::Result<Option<i64>> {
+            let value: Option<i64> = row.get(column)?;
+            Ok(value.filter(|value| *value > 0))
+        };
+        let milliseconds = positive(12)?.map(|value| value as f64 / 1_000.0);
+        let about = Written {
+            seconds: milliseconds.or(positive(13)?.map(|value| value as f64)),
+            year: text(9)?.as_deref().and_then(year),
+            comment: comment.trim().into(),
+            added: positive(11)?,
+        };
+        written.insert(entry.key.clone(), about);
         tracks.insert(row.get::<_, i64>(0)?, entry.clone());
         all.push(entry);
     }
@@ -132,5 +156,17 @@ fn read_copy(copy: &Path, original: &Path) -> Result<Vec<Source>> {
             kind: Kind::Serato,
         });
     }
-    Ok(sources)
+    Ok(Found { sources, written })
+}
+
+/// Those of `MORE` that this version of Serato has.
+fn more_columns(database: &Connection) -> Result<String> {
+    let mut statement = database.prepare("SELECT name FROM pragma_table_info('asset')")?;
+    let names = statement.query_map([], |row| row.get(0))?;
+    let names: Vec<String> = names.collect::<rusqlite::Result<_>>()?;
+    let more = MORE.map(|name| match names.iter().any(|other| other == name) {
+        true => format!("asset.{name}"),
+        false => "NULL".into(),
+    });
+    Ok(more.join(", "))
 }

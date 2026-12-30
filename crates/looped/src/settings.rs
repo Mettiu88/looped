@@ -6,7 +6,7 @@ use looped_engine::{DECKS, Effect};
 use serde::{Deserialize, Serialize};
 
 use crate::audio::Device;
-use crate::library::Column;
+use crate::library::{Column, Columns};
 use crate::pads::Mode;
 use crate::preferences::Preferences;
 
@@ -36,6 +36,7 @@ pub struct Settings {
     /// The key of the source open in the library.
     pub source: String,
     pub order: Option<(Column, bool)>,
+    pub columns: Columns,
     pub preferences: Preferences,
 }
 
@@ -59,6 +60,7 @@ impl Default for Settings {
             shows_remaining: false,
             source: String::new(),
             order: None,
+            columns: Columns::default(),
             preferences: Preferences::default(),
         }
     }
@@ -157,6 +159,7 @@ impl Settings {
             };
         }
         self.preferences = self.preferences.within_limits();
+        self.columns = self.columns.within_limits();
         self
     }
 }

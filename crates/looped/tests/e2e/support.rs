@@ -980,6 +980,17 @@ impl TestApp {
         self.update();
     }
 
+    /// Shows columns of the library, or hides those that are there.
+    pub fn choose_columns(&mut self, names: &[&str]) {
+        self.right_click("Key");
+        for name in names {
+            let choice = self.window.get_by_role_and_label(Role::CheckBox, name);
+            choice.click();
+            self.update();
+        }
+        self.press_key(egui::Key::Escape);
+    }
+
     /// Writes in the field that has a name, after what is there.
     pub fn write(&mut self, field: &str, text: &str) {
         let field = self.window.get_by_role_and_label(Role::TextInput, field);

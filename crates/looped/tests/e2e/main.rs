@@ -12,6 +12,7 @@ mod key_and_loudness;
 mod key_lock;
 mod keyboard;
 mod library;
+mod library_at_a_glance;
 mod look;
 mod low_windows;
 mod mixer;

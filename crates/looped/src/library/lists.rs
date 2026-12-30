@@ -4,11 +4,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::{Entry, Kind, Library, Source};
+use super::{Entry, FileInfo, Kind, Library, Source};
 use crate::database::key;
 use crate::desktop::Moment;
 use crate::key::Key;
 use crate::loader::Tags;
+use std::collections::HashMap;
 
 /// The number of the queue, among the playlists.
 pub const QUEUE: i64 = 0;
@@ -87,6 +88,8 @@ pub struct Saved {
     pub lists: Vec<List>,
     /// From the oldest.
     pub nights: Vec<Night>,
+    /// By the keys of their paths.
+    pub files: HashMap<String, FileInfo>,
 }
 
 /// Something to be saved.
@@ -98,6 +101,8 @@ pub enum Change {
     /// The same track, by the key of its path.
     NotPlayed(i64, String),
     EndNight(i64),
+    /// What was read in some files, by the keys of their paths.
+    Files(Vec<(String, FileInfo)>),
 }
 
 impl Source {
@@ -336,6 +341,8 @@ impl Library {
         self.sources[index].times.push(at.text.clone());
         self.sources[index].tracks.push(track.clone().into());
         self.changes.push(Change::Played(id, Played { track, at }));
+        // It may have been dropped from a folder that nobody added.
+        self.wants_details = true;
         self.count_marks();
         self.list();
     }

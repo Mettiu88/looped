@@ -6,6 +6,8 @@ What changes for who uses looped. Versions follow [Semantic Versioning](https://
 
 - Controls and lights of the Numark Mixtrack Pro FX. **Nobody has tried them on a real one yet**: if you have it, tell us how it goes.
 - The window says which console is connected. Other Mixtracks are no longer taken for a Platinum FX: they work as sound cards only.
+- The library shows the length of the tracks, and can show year, comment and date of addition. A right click on the headings chooses the columns, and dragging their edges changes the width. The album is hidden at first.
+- The search looks in the comments too.
 
 ## 0.2.0 - 2026-12-29
 

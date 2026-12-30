@@ -35,7 +35,7 @@ assert!(tone(&app.listen()[0], 220.0) < 0.001);
 | `add_folder`, `search`, `drag_track` | `listed`, `selected`, `source`: what the library shows |
 | `load_with_beats`: waits for the analysis too | `picture`: also the lines of the grid, hot cues and loops |
 | `drop_on`, `choose_file`: sounds for the sampler | `is_enabled`: only full slots can be played |
-| `right_click`, `write` | `is_left_of`, `is_above`: controls do not overlap |
+| `right_click`, `write`, `choose_columns` | `is_left_of`, `is_above`: controls do not overlap |
 | `press`, `hover`, `release`, `turn_wheel` | `picture`: what is drawn in a waveform, with the height of each colour at any point |
 | `console`, `send_from_console`, `set_console`: messages from the console, and its cable. The second does not update the window, as if it were stuck | `sent_to_console`: its lights |
 | `disk.faults`: a disk that stands still or is full | The files, in `disk.folder` |

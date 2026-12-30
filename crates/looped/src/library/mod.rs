@@ -1,14 +1,18 @@
 //! The user's music: the Serato library and the folders they added.
 
+mod columns;
+mod details;
 mod folder;
 mod lists;
 mod serato;
 mod view;
 
+pub use columns::{Column, Columns};
+pub use details::{FileInfo, year};
 pub use lists::{Change, List, Night, Played, Record, Saved};
 pub use view::{Dragged, Request};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -16,7 +20,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::beats;
@@ -24,6 +27,7 @@ use crate::database::key;
 use crate::key::Key;
 use crate::loader::{Tags, file_name};
 use crate::preferences::Preferences;
+use details::{AllDetails, Wanted};
 use lists::QUEUE;
 use looped_engine::DeckId;
 
@@ -150,16 +154,6 @@ struct Folder {
     news: Option<Receiver<folder::News>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Column {
-    Title,
-    Artist,
-    Album,
-    Genre,
-    Bpm,
-    Key,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Focus {
     Sources,
@@ -196,7 +190,11 @@ pub struct Library {
     name: String,
     /// What would happen to the track being dragged, if it were let go now.
     drop_hint: Option<String>,
-    serato: Option<Receiver<Result<Vec<Source>>>>,
+    serato: Option<Receiver<Result<serato::Found>>>,
+    details: AllDetails,
+    /// There are files that nobody has looked into.
+    wants_details: bool,
+    pub columns: Columns,
     /// The tracks analysed by looped, by the key of their path.
     analysed: HashMap<String, Known>,
     /// Why there is nothing from Serato, or why the folders cannot be saved.
@@ -223,7 +221,7 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn new(places: Places, analysed: HashMap<String, Known>, saved: Saved) -> Self {
+    pub fn new(places: Places, analysed: HashMap<String, Known>, mut saved: Saved) -> Self {
         let usual = Preferences::default();
         let mut library = Self {
             close_tempo: usual.close_tempo,
@@ -241,6 +239,9 @@ impl Library {
             name: String::new(),
             drop_hint: None,
             serato: None,
+            details: AllDetails::new(std::mem::take(&mut saved.files)),
+            wants_details: true,
+            columns: Columns::default(),
             analysed,
             message: None,
             analysis_ended: None,
@@ -264,6 +265,7 @@ impl Library {
     /// Reads everything again, in the background.
     pub fn refresh(&mut self) {
         self.message = None;
+        self.wants_details = true;
         let folders = fs::read_to_string(self.places.data.join(FOLDERS_FILE)).unwrap_or_default();
         let is_own = |source: &Source| source.is_own();
         self.sources.retain(is_own);
@@ -292,6 +294,7 @@ impl Library {
 
     /// After the other ones. Returns its place.
     fn insert_folder(&mut self, path: PathBuf) -> usize {
+        self.wants_details = true;
         let is_after = |source: &Source| matches!(source.kind, Kind::Tonight | Kind::Night(_));
         let index = self.sources.iter().position(is_after);
         let index = index.unwrap_or(self.sources.len());
@@ -325,8 +328,8 @@ impl Library {
         self.serato.is_some() || self.sources.iter().any(reading)
     }
 
-    /// Takes what has been read since the last call.
-    pub fn update(&mut self) {
+    /// Takes what has been read since the last call. `now` is in seconds since 1970.
+    pub fn update(&mut self, now: i64) {
         if let Some(serato) = &self.serato {
             match serato.try_recv() {
                 Ok(result) => {
@@ -344,14 +347,43 @@ impl Library {
         for (index, source) in self.sources.iter_mut().enumerate() {
             changed |= source.update() && index == self.source;
         }
-        if changed {
+        if self.wants_details && !self.is_reading() {
+            self.wants_details = false;
+            self.details.read(self.files());
+        }
+        let (read, is_found) = self.details.update(now);
+        if !read.is_empty() {
+            self.changes.push(Change::Files(read));
+        }
+        // Only at the end, or the list would go on changing under the hand.
+        if changed || is_found {
             self.list();
         }
     }
 
-    fn take_serato(&mut self, result: Result<Vec<Source>>) {
+    /// Every file that is there, once.
+    fn files(&self) -> Vec<Wanted> {
+        let mut seen = HashSet::new();
+        let entries = self.sources.iter().flat_map(|source| &source.tracks);
+        let wanted = entries.filter(|entry| entry.exists && seen.insert(&entry.key));
+        let wanted = wanted.map(|entry| Wanted {
+            key: entry.key.clone(),
+            path: entry.path.clone(),
+        });
+        wanted.collect()
+    }
+
+    /// A track was decoded from beginning to end.
+    pub fn measured(&mut self, path: &Path, seconds: f64, now: i64) {
+        if let Some(info) = self.details.measured(key(path), seconds, now) {
+            self.changes.push(Change::Files(vec![info]));
+        }
+    }
+
+    fn take_serato(&mut self, result: Result<serato::Found>) {
         match result {
-            Ok(sources) => {
+            Ok(serato::Found { sources, written }) => {
+                self.details.set_serato(written);
                 let is_list = |source: &Source| matches!(source.kind, Kind::List(_));
                 let index = self.sources.partition_point(is_list);
                 self.sources.splice(index..index, sources);
@@ -424,7 +456,11 @@ impl Library {
         };
         let search = simplified(&self.search);
         let words: Vec<_> = search.split_whitespace().collect();
-        let is_found = |entry: &Entry| words.iter().all(|word| entry.search.contains(word));
+        let is_found = |entry: &Entry| {
+            let has =
+                |word: &&str| entry.search.contains(word) || self.details.comment_has(entry, word);
+            words.iter().all(has)
+        };
         let indexes = 0..source.tracks.len();
         self.shown = indexes.filter(|i| is_found(&source.tracks[*i])).collect();
         if let Some((key, bpm_heard)) = matching {
@@ -440,14 +476,11 @@ impl Library {
             });
         }
         if let Some((column, reversed)) = order {
-            let value = |entry: &Entry| match column {
-                Column::Key => track_key(&self.analysed, entry).map(|key| {
-                    let (number, is_major) = key.order();
-                    i64::from(number) * 2 + i64::from(is_major)
-                }),
-                _ => bpm(&self.analysed, entry).map(|bpm| (bpm * 100.0).round() as i64),
+            let value = |index: usize| {
+                let entry = &source.tracks[index];
+                value(column, entry, &self.analysed, &self.details)
             };
-            sort(&mut self.shown, &source.tracks, column, reversed, value);
+            sort(&mut self.shown, reversed, value);
         }
     }
 
@@ -680,40 +713,48 @@ fn moved(index: usize, steps: i32, range: RangeInclusive<usize>) -> usize {
     index.clamp(*range.start(), *range.end())
 }
 
-/// Tracks without a value stay at the end. `value` is that of the columns that are not text.
-fn sort(
-    shown: &mut [usize],
-    tracks: &[Arc<Entry>],
+/// What a column is sorted by.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Value {
+    Number(i64),
+    Text(String),
+}
+
+/// None if a track has nothing in a column.
+fn value(
     column: Column,
-    reversed: bool,
-    value: impl Fn(&Entry) -> Option<i64>,
-) {
+    entry: &Entry,
+    analysed: &HashMap<String, Known>,
+    details: &AllDetails,
+) -> Option<Value> {
+    let text = |text: &str| (!text.is_empty()).then(|| Value::Text(simplified(text)));
+    let hundredths = |value: f64| Value::Number((value * 100.0).round() as i64);
+    let details = details.of(entry);
+    match column {
+        Column::Title => text(&entry.title),
+        Column::Artist => text(&entry.artist),
+        Column::Album => text(&entry.album),
+        Column::Genre => text(&entry.genre),
+        Column::Comment => text(details.comment),
+        Column::Bpm => bpm(analysed, entry).map(hundredths),
+        Column::Key => track_key(analysed, entry).map(|key| {
+            let (number, is_major) = key.order();
+            Value::Number(i64::from(number) * 2 + i64::from(is_major))
+        }),
+        Column::Length => details.seconds.map(hundredths),
+        Column::Year => details.year.map(|year| Value::Number(year.into())),
+        Column::Added => details.added.map(Value::Number),
+    }
+}
+
+/// Tracks without a value stay at the end, in both directions.
+fn sort(shown: &mut [usize], reversed: bool, value: impl Fn(usize) -> Option<Value>) {
     shown.sort_by_cached_key(|index| {
-        let entry = &tracks[*index];
-        let text = match column {
-            Column::Title => &entry.title,
-            Column::Artist => &entry.artist,
-            Column::Album => &entry.album,
-            Column::Genre => &entry.genre,
-            Column::Bpm | Column::Key => {
-                let value = value(entry);
-                return (value.is_none(), value, String::new());
-            }
-        };
-        (text.is_empty(), None, simplified(text))
+        let value = value(*index);
+        (value.is_none(), value)
     });
     if reversed {
-        let has_value = |index: &usize| {
-            let entry = &tracks[*index];
-            match column {
-                Column::Title => !entry.title.is_empty(),
-                Column::Artist => !entry.artist.is_empty(),
-                Column::Album => !entry.album.is_empty(),
-                Column::Genre => !entry.genre.is_empty(),
-                Column::Bpm | Column::Key => value(entry).is_some(),
-            }
-        };
-        let end = shown.partition_point(has_value);
+        let end = shown.partition_point(|index| value(*index).is_some());
         shown[..end].reverse();
     }
 }
@@ -757,8 +798,9 @@ mod tests {
         ];
         let sorted = |column, reversed| {
             let mut shown = vec![0, 1, 2, 3];
-            let bpm = |entry: &Entry| entry.bpm.map(|bpm| (bpm * 100.0) as i64);
-            sort(&mut shown, &tracks, column, reversed, bpm);
+            let (analysed, details) = (HashMap::new(), AllDetails::default());
+            let value = |index: usize| value(column, &tracks[index], &analysed, &details);
+            sort(&mut shown, reversed, value);
             shown
         };
         assert_eq!(sorted(Column::Artist, false), [3, 2, 0, 1]);

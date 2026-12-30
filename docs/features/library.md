@@ -10,7 +10,7 @@ Shows your music inside looped: the Serato library with its crates, and any fold
 
 - The library takes the bottom of the window, below decks and mixer. A taller window shows more tracks.
 - On the left the **sources**: the whole Serato library, its crates, and the folders added with "Add folder". On the right the **tracks** of the chosen source.
-- Columns: title, artist, album, genre, BPM, key. BPM and key are those [found by looped](beat-grid.md#analysis), or those of Serato for the tracks not analysed yet. A click on a column sorts by it, a second one reverses the order. Crates open in their own order.
+- Columns: title, artist, genre, BPM, key, length, and others that can be [chosen](library-at-a-glance.md#columns). BPM and key are those [found by looped](beat-grid.md#analysis), or those of Serato for the tracks not analysed yet. A click on a column sorts by it, a second one reverses the order. Crates open in their own order.
 - Without a title, the name of the file is shown.
 - "Remove folder" takes the chosen folder out of the list. Its files stay where they are.
 

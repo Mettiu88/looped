@@ -22,6 +22,8 @@ pub struct Found {
     pub tempo: Tempo,
     /// None if there is no clear key.
     pub key: Option<Key>,
+    /// How long the track is. 0 if nobody could tell.
+    pub seconds: f64,
 }
 
 impl Found {
@@ -29,6 +31,7 @@ impl Found {
         Self {
             tempo: find_tempo(track, cancelled),
             key: find_key(track, cancelled),
+            seconds: track.seconds(),
         }
     }
 }

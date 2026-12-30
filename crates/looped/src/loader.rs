@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use crate::library::{FileInfo, year};
 use crate::loudness;
 use crate::points::Points;
 use crate::serato_tags;
@@ -19,7 +20,7 @@ use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::meta::{MetadataOptions, StandardTag};
+use symphonia::core::meta::{MetadataOptions, RawValue, StandardTag, Tag};
 
 pub const EXTENSIONS: [&str; 6] = ["mp3", "wav", "aiff", "aif", "flac", "m4a"];
 
@@ -132,6 +133,50 @@ pub fn is_supported(path: &Path) -> bool {
 /// Reads the tags only.
 pub fn read_tags(path: &Path) -> Result<Tags> {
     Ok(tags(open(path)?.as_mut()))
+}
+
+/// What can be known of a file without decoding it, besides its tags.
+pub fn read_details(path: &Path) -> Result<FileInfo> {
+    let mut format = open(path)?;
+    let seconds = format.default_track(TrackType::Audio).and_then(|track| {
+        let (base, duration) = (track.time_base?, track.duration?);
+        let ticks = duration.get() as f64;
+        Some(ticks * f64::from(base.numer.get()) / f64::from(base.denom.get()))
+    });
+    let mut info = FileInfo {
+        seconds: seconds.filter(|seconds| *seconds > 0.0),
+        ..Default::default()
+    };
+    let mut metadata = format.metadata();
+    let Some(revision) = metadata.skip_to_latest() else {
+        return Ok(info);
+    };
+    // The year of the recording matters more than that of this release.
+    let mut released = None;
+    for tag in &revision.media.tags {
+        match &tag.std {
+            Some(StandardTag::RecordingYear(value)) => info.year = year(&value.to_string()),
+            Some(StandardTag::RecordingDate(value)) => info.year = year(value).or(info.year),
+            Some(StandardTag::ReleaseYear(value)) => released = year(&value.to_string()),
+            Some(StandardTag::ReleaseDate(value)) => released = year(value).or(released),
+            Some(StandardTag::Comment(value)) if is_for_people(tag) && info.comment.is_empty() => {
+                info.comment = clean(value).unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    info.year = info.year.or(released);
+    Ok(info)
+}
+
+/// iTunes writes numbers of its own as comments, with a name that says so.
+fn is_for_people(comment: &Tag) -> bool {
+    let fields = comment.raw.sub_fields.iter().flatten();
+    let mut names = fields.filter_map(|field| match &field.value {
+        RawValue::String(name) => Some(name),
+        _ => None,
+    });
+    !names.any(|name| name.starts_with("iTun"))
 }
 
 fn open(path: &Path) -> Result<Box<dyn FormatReader>> {

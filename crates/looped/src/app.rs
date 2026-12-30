@@ -261,6 +261,7 @@ impl App {
         library.follow_preferences(&settings.preferences);
         library.check_night(desktop.now().seconds);
         library.set_view(&settings.source, settings.order);
+        library.columns = settings.columns.clone();
         let second = |side: usize| settings.second[side];
         let mut app = Self {
             backend,
@@ -354,6 +355,7 @@ impl App {
             shows_remaining: self.shows_remaining,
             source,
             order,
+            columns: self.library.columns.clone(),
             preferences: self.preferences.clone(),
         }
     }
@@ -925,6 +927,8 @@ impl App {
 
     /// The end of the analysis of a track, that may have been corrected before.
     fn analysed(&mut self, path: &Path, found: Found) {
+        let now = self.desktop.now().seconds;
+        self.library.measured(path, found.seconds, now);
         let saved = self.database.save_found(path, &found);
         let key = self.database.key(path).ok().flatten();
         self.key_changed(
@@ -1194,7 +1198,7 @@ impl App {
             self.preferences.recordings = (!is_usual).then_some(folder);
             self.follow_preferences();
         }
-        self.library.update();
+        self.library.update(self.desktop.now().seconds);
         self.update_sampler();
         self.update_playback(elapsed);
         self.update_beats();
@@ -1259,6 +1263,8 @@ impl App {
             let state = &mut self.decks[deck as usize];
             if let Some(audio) = state.take_loaded() {
                 if let Some(track) = &state.track {
+                    let now = self.desktop.now().seconds;
+                    self.library.measured(&track.path, audio.seconds(), now);
                     let known = self.database.beats(&track.path);
                     state.beats = known.unwrap_or_else(|error| {
                         tracing::warn!("{error:#}");

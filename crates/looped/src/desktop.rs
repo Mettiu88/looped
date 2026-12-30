@@ -52,6 +52,38 @@ pub fn local_time() -> [u16; 6] {
     ]
 }
 
+/// The date where the user is, "2026-12-28", of a moment in seconds since 1970.
+pub fn local_date(seconds: i64) -> String {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+        use windows_sys::Win32::System::Time::{
+            FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime,
+        };
+
+        // Windows counts tenths of a microsecond since 1601.
+        let ticks = seconds.saturating_add(11_644_473_600).max(0) as u64;
+        let ticks = ticks.saturating_mul(10_000_000);
+        let time = FILETIME {
+            dwLowDateTime: ticks as u32,
+            dwHighDateTime: (ticks >> 32) as u32,
+        };
+        // SAFETY: all their fields are numbers, for which zero is a value.
+        let (mut world, mut local): (SYSTEMTIME, SYSTEMTIME) = unsafe { std::mem::zeroed() };
+        // SAFETY: the pointers are valid for the whole call. Without a zone, it is that of the user.
+        let is_known = unsafe {
+            FileTimeToSystemTime(&time, &mut world) != 0
+                && SystemTimeToTzSpecificLocalTime(std::ptr::null(), &world, &mut local) != 0
+        };
+        if !is_known {
+            return String::new();
+        }
+        format!("{}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
+    }
+    #[cfg(not(windows))]
+    format!("day {}", seconds / 86_400)
+}
+
 /// Leaves the processor to the window and to the audio, if they want it.
 pub fn lower_priority() {
     #[cfg(windows)]

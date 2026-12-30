@@ -13,8 +13,11 @@ use eframe::egui::{
 };
 use looped_engine::{DECKS, DeckId};
 
+use super::columns::{Column, GAP};
+use super::details::{Details, length};
 use super::lists::QUEUE;
-use super::{Column, Entry, Focus, Kind, Library, Playing, Source, track_key, written_bpm};
+use super::{Entry, Focus, Kind, Library, Playing, Source, track_key, written_bpm};
+use crate::desktop::local_date;
 use crate::icons::{self, Icon};
 use crate::key::Key;
 use crate::style::{self, BUTTON, Button, DIM, EDGE, INK, LIGHTER};
@@ -29,16 +32,11 @@ const BADGES_WIDTH: f32 = 28.0;
 const BADGE: f32 = 18.0;
 /// After it, for the place in the queue, or for when the track was played.
 const MARK_WIDTH: f32 = 38.0;
-/// Where each column begins, as a part of the width.
-const COLUMNS: [(Column, &str, f32); 6] = [
-    (Column::Title, "Title", 0.0),
-    (Column::Artist, "Artist", 0.34),
-    (Column::Album, "Album", 0.55),
-    (Column::Genre, "Genre", 0.74),
-    (Column::Bpm, "BPM", 0.86),
-    (Column::Key, "Key", 0.93),
-];
-const KEY_COLUMN: usize = 5;
+/// With fewer files to be read, nobody has the time to wonder.
+const MANY_FILES: usize = 50;
+
+/// The columns that are drawn, and where.
+type Layout = Vec<(Column, egui::Rangef)>;
 
 /// Path of the track being dragged.
 pub type Dragged = std::path::PathBuf;
@@ -160,6 +158,12 @@ impl Library {
             }
             if self.is_reading() {
                 ui.weak("Reading...");
+            }
+            if let Some((done, total)) = self.details.progress()
+                && total > MANY_FILES
+            {
+                let text = format!("Reading files, {done} of {total}");
+                ui.add(egui::Label::new(egui::RichText::new(text).weak()).truncate());
             }
             for message in [&self.analysis_ended, &self.message].into_iter().flatten() {
                 ui.add(egui::Label::new(message).truncate());
@@ -384,28 +388,11 @@ impl Library {
         playing: Option<Playing>,
     ) {
         let heard = playing.and_then(|playing| Some((playing.deck, playing.key?)));
-        let order = *self.order_mut();
         // Room for the scroll bar.
         let width = ui.available_width() - 12.0;
-        let (header, _) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
-        for (index, (column, name, _)) in COLUMNS.into_iter().enumerate() {
-            let order = match order {
-                Some((sorted, false)) if sorted == column => " A-Z",
-                Some((sorted, true)) if sorted == column => " Z-A",
-                _ => "",
-            };
-            let text = egui::RichText::new(format!("{name}{order}")).font(style::bold(11.5));
-            let button = egui::Button::new(text.color(DIM)).frame(false);
-            let cell = cell(header, index);
-            let mut ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(cell)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            if ui.add(button).clicked() {
-                self.sort_by(column);
-            }
-        }
+        let layout = self.columns.layout(width - BADGES_WIDTH - MARK_WIDTH);
+        self.show_headings(ui, width, &layout);
+        let order = *self.order_mut();
 
         ui.spacing_mut().item_spacing.y = 0.0;
         let selected = self.selected_row();
@@ -451,18 +438,23 @@ impl Library {
                 ui.painter().rect_filled(rect, 3.0, fill);
                 // Among those played it would tell nothing.
                 let is_played = !is_night && self.played.contains_key(&entry.key);
-                draw(ui, rect, &entry, &bpm, is_played);
-                if let Some(about) = bpm.strip_prefix('~') {
+                let details = self.details.of(&entry);
+                draw(ui, rect, &layout, &entry, &bpm, &details, is_played);
+                if let Some(about) = bpm.strip_prefix('~')
+                    && let Some(cell) = cell(rect, &layout, Column::Bpm)
+                {
                     let text = format!("{} is at about {about} BPM", entry.title);
-                    style::say(ui, cell(rect, 4), format!("about {row}"), &text);
+                    style::say(ui, cell, format!("about {row}"), &text);
                 }
                 let is_analysed = self
                     .analysed
                     .get(&entry.key)
                     .is_some_and(|k| k.key.is_some());
                 let key = track_key(&self.analysed, &entry);
-                if is_analysed || key.is_some() {
-                    show_key(ui, rect, &entry, key, heard);
+                if (is_analysed || key.is_some())
+                    && let Some(cell) = cell(rect, &layout, Column::Key)
+                {
+                    show_key(ui, cell, &entry, key, heard);
                 }
                 self.show_mark(ui, rect, row, &entry);
                 let is_here = |deck: &DeckId| loaded[*deck as usize] == Some(&entry.path);
@@ -500,6 +492,75 @@ impl Library {
         if let Some((path, place)) = moved {
             self.move_to(&path, place);
         }
+    }
+
+    /// The names of the columns: a click sorts, a right click chooses which ones are shown, and
+    /// their left edges can be dragged.
+    fn show_headings(&mut self, ui: &mut egui::Ui, width: f32, layout: &Layout) {
+        let order = *self.order_mut();
+        let (row, mut all) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
+        let (mut sorted, mut widened) = (None, None);
+        for (column, _) in layout {
+            let Some(cell) = cell(row, layout, *column) else {
+                continue;
+            };
+            let order = match order {
+                Some((sorted, false)) if sorted == *column => " A-Z",
+                Some((sorted, true)) if sorted == *column => " Z-A",
+                _ => "",
+            };
+            let text = format!("{}{order}", column.name());
+            let text = egui::RichText::new(text).font(style::bold(11.5));
+            let button = egui::Button::new(text.color(DIM)).frame(false).truncate();
+            let place = egui::UiBuilder::new()
+                .max_rect(cell)
+                .layout(egui::Layout::left_to_right(egui::Align::Center));
+            let heading = ui.new_child(place).add(button);
+            if heading.clicked() {
+                sorted = Some(*column);
+            }
+            all |= heading;
+            // The title takes what is left, so its edge is that of the others.
+            if *column == Column::Title {
+                continue;
+            }
+            let edge = Rect::from_x_y_ranges(cell.left() - GAP..=cell.left(), row.y_range());
+            let id = ui.scope_id().with(("edge", column.name()));
+            let edge = ui.interact(edge, id, Sense::drag());
+            let edge = edge.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            if edge.hovered() || edge.dragged() {
+                let stroke = Stroke::new(1.0, if edge.dragged() { INK } else { EDGE });
+                ui.painter()
+                    .vline(edge.rect.center().x, row.y_range(), stroke);
+            }
+            if edge.dragged() {
+                widened = Some((*column, -edge.drag_delta().x));
+            }
+        }
+        if let Some(column) = sorted {
+            self.sort_by(column);
+        }
+        if let Some((column, by)) = widened {
+            let room = width - BADGES_WIDTH - MARK_WIDTH;
+            self.columns.widen(column, by, room);
+        }
+        let close = egui::PopupCloseBehavior::CloseOnClickOutside;
+        egui::Popup::context_menu(&all)
+            .close_behavior(close)
+            .show(|ui| {
+                let choices = Column::ALL.into_iter();
+                for column in choices.filter(|column| !column.is_always_shown()) {
+                    let mut shown = self.columns.is_shown(column);
+                    if ui.checkbox(&mut shown, column.name()).changed() {
+                        self.columns.show(column, shown);
+                    }
+                }
+                ui.separator();
+                if ui.button("Usual columns").clicked() {
+                    self.columns = Default::default();
+                    ui.close();
+                }
+            });
     }
 
     /// What can be done with a track. `list` is the queue or the playlist it is shown in.
@@ -678,13 +739,12 @@ fn show_badges(ui: &egui::Ui, row: Rect, decks: Vec<DeckId>) {
 /// The code of a key, marked if it agrees with what is heard. Its name is under the mouse.
 fn show_key(
     ui: &egui::Ui,
-    row: Rect,
+    cell: Rect,
     entry: &Entry,
     key: Option<Key>,
     heard: Option<(DeckId, Key)>,
 ) {
-    let cell = cell(row, KEY_COLUMN);
-    let id = ui.scope_id().with(("key", row.top().to_bits()));
+    let id = ui.scope_id().with(("key", cell.top().to_bits()));
     let response = ui.interact(cell, id, Sense::hover());
     let colour = if entry.exists { INK } else { DIM };
     let Some(key) = key else {
@@ -710,31 +770,55 @@ fn show_key(
     response.on_hover_text(name);
 }
 
-fn cell(row: Rect, column: usize) -> Rect {
-    let end = COLUMNS.get(column + 1).map_or(1.0, |(_, _, start)| *start);
-    let before = BADGES_WIDTH + MARK_WIDTH;
-    let width = row.width() - before;
-    let x = |part: f32| row.left() + before + width * part;
-    Rect::from_x_y_ranges(x(COLUMNS[column].2)..=x(end) - 6.0, row.y_range())
+/// None if there is no room for that column.
+fn cell(row: Rect, layout: &Layout, column: Column) -> Option<Rect> {
+    let (_, place) = layout.iter().find(|(other, _)| *other == column)?;
+    let start = row.left() + BADGES_WIDTH + MARK_WIDTH;
+    let across = start + place.min..=start + place.max - GAP;
+    Some(Rect::from_x_y_ranges(across, row.y_range()))
 }
 
-fn draw(ui: &egui::Ui, row: Rect, entry: &Entry, bpm: &str, is_played: bool) {
-    let title = if entry.exists {
-        entry.title.clone()
-    } else {
-        format!("(file not found) {}", entry.title)
-    };
-    let texts = [
-        title.as_str(),
-        &entry.artist,
-        &entry.album,
-        &entry.genre,
-        bpm,
-    ];
-    for (column, text) in texts.into_iter().enumerate() {
-        let matters = matches!(COLUMNS[column].0, Column::Title | Column::Bpm);
-        let is_new = entry.exists && !is_played;
-        let colour = if matters && is_new { INK } else { DIM };
-        write(ui, cell(row, column), text, colour);
+/// Everything but the key, which is more than a text.
+fn draw(
+    ui: &egui::Ui,
+    row: Rect,
+    layout: &Layout,
+    entry: &Entry,
+    bpm: &str,
+    details: &Details,
+    is_played: bool,
+) {
+    let is_new = entry.exists && !is_played;
+    for (column, _) in layout {
+        let title = &entry.title;
+        // What is written, and what it means for who cannot see the heading.
+        let (text, meaning) = match column {
+            Column::Title if entry.exists => (title.clone(), None),
+            Column::Title => (format!("(file not found) {title}"), None),
+            Column::Artist => (entry.artist.clone(), None),
+            Column::Album => (entry.album.clone(), None),
+            Column::Genre => (entry.genre.clone(), None),
+            Column::Bpm => (bpm.to_owned(), None),
+            Column::Key => continue,
+            Column::Length => (details.seconds.map_or(String::new(), length), Some("lasts")),
+            Column::Year => {
+                let year = details.year.map(|year| year.to_string());
+                (year.unwrap_or_default(), Some("is of"))
+            }
+            Column::Comment => (details.comment.to_owned(), Some("has the comment")),
+            Column::Added => {
+                let date = details.added.map(local_date);
+                (date.unwrap_or_default(), Some("was added on"))
+            }
+        };
+        let Some(cell) = cell(row, layout, *column).filter(|_| !text.is_empty()) else {
+            continue;
+        };
+        let matters = matches!(column, Column::Title | Column::Bpm);
+        write(ui, cell, &text, if matters && is_new { INK } else { DIM });
+        if let Some(meaning) = meaning {
+            let id = (column.name(), row.top().to_bits());
+            style::say(ui, cell, id, &format!("{title} {meaning} {text}"));
+        }
     }
 }

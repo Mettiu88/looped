@@ -12,14 +12,14 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use crate::beats::{Found, Grid, Tempo, TrackBeats};
 use crate::desktop::Moment;
 use crate::key::{Key, TrackKey};
-use crate::library::{Change, Known, List, Night, Played, Record, Saved};
+use crate::library::{Change, FileInfo, Known, List, Night, Played, Record, Saved};
 use crate::points::{Kind, Point, Points, SLOTS};
 use crate::sampler::{Mode, Sample};
 use crate::settings::Settings;
 
 const FILE: &str = "looped.sqlite";
 /// To be increased with every change of the tables.
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 /// Since version 1.
 const TRACKS: &str = "
     CREATE TABLE track (
@@ -94,6 +94,19 @@ const ROUGH_BPM: &str = "
     ALTER TABLE track ADD COLUMN rough_bpm REAL;
     UPDATE track SET has_key = 0 WHERE found_bpm IS NULL;";
 
+/// Since version 8. What the files say, so as not to open them all at every start. `size` and
+/// `modified` tell whether a file has changed, and are missing if it was not read yet.
+const FILES: &str = "
+    CREATE TABLE file (
+        path TEXT PRIMARY KEY,
+        seen INTEGER NOT NULL,
+        size INTEGER,
+        modified INTEGER,
+        seconds REAL,
+        year INTEGER,
+        comment TEXT NOT NULL
+    );";
+
 pub struct Database {
     connection: Connection,
 }
@@ -140,6 +153,7 @@ impl Database {
                 KEYS,
                 LISTS,
                 ROUGH_BPM,
+                FILES,
             ];
             for (since, tables) in (1..).zip(all) {
                 if version < since {
@@ -345,9 +359,29 @@ impl Database {
         Ok(())
     }
 
-    /// Queue, playlists and nights.
+    fn files(&self) -> Result<HashMap<String, FileInfo>> {
+        let query = "SELECT path, seen, size, modified, seconds, year, comment FROM file";
+        let mut statement = self.connection.prepare(query)?;
+        let rows = statement.query_map([], |row| {
+            let (size, modified): (Option<i64>, Option<i64>) = (row.get(2)?, row.get(3)?);
+            let info = FileInfo {
+                seen: row.get(1)?,
+                stamp: size.zip(modified),
+                seconds: row.get(4)?,
+                year: row.get(5)?,
+                comment: row.get(6)?,
+            };
+            Ok((row.get(0)?, info))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Queue, playlists, nights, and what was read in the files.
     pub fn lists(&self) -> Result<Saved> {
-        let mut saved = Saved::default();
+        let mut saved = Saved {
+            files: self.files()?,
+            ..Default::default()
+        };
         let mut statement = self
             .connection
             .prepare("SELECT id, name FROM playlist ORDER BY id")?;
@@ -453,6 +487,21 @@ impl Database {
             Change::EndNight(id) => {
                 changes.execute("UPDATE night SET ended = 1 WHERE id = ?", [id])?;
             }
+            Change::Files(files) => {
+                let query = "INSERT OR REPLACE INTO file VALUES (?, ?, ?, ?, ?, ?, ?)";
+                let mut statement = changes.prepare(query)?;
+                for (path, info) in files {
+                    statement.execute(params![
+                        path,
+                        info.seen,
+                        info.stamp.map(|(size, _)| size),
+                        info.stamp.map(|(_, modified)| modified),
+                        info.seconds,
+                        info.year,
+                        info.comment
+                    ])?;
+                }
+            }
         }
         changes.commit()?;
         Ok(())
@@ -537,6 +586,7 @@ mod tests {
                 rough_bpm: None,
             },
             key: a_minor,
+            seconds: 0.0,
         };
         let other = Key::read("4B");
         database.save_corrected_key(path, other).unwrap();
@@ -690,6 +740,56 @@ mod tests {
         database.save_found(path, &Found::default()).unwrap();
         let key = database.key(path).unwrap().unwrap();
         assert_eq!(key.corrected, Key::read("4B"));
+    }
+
+    #[test]
+    fn the_data_of_version_7_stay_and_files_are_added() {
+        let connection = Connection::open_in_memory().unwrap();
+        for tables in [
+            TRACKS,
+            POINTS,
+            SAMPLE_SLOTS,
+            SETTINGS,
+            KEYS,
+            LISTS,
+            ROUGH_BPM,
+        ] {
+            connection.execute_batch(tables).unwrap();
+        }
+        let rows = "INSERT INTO track (path, analysed, found_bpm, found_first_beat, has_key, key)
+                VALUES ('song', 1, 128, 0.25, 1, '4B');
+            INSERT INTO playlist VALUES (1, 'Party');
+            INSERT INTO playlist_track VALUES (1, 0, 'song', 'Song', '', '', '', NULL, NULL);
+            INSERT INTO night VALUES (1, 1);
+            INSERT INTO played VALUES
+                (1, 1, 'song', 50, 'then', 'song', 'Song', '', '', '', NULL, NULL);";
+        connection.execute_batch(rows).unwrap();
+        connection.pragma_update(None, "user_version", 7).unwrap();
+        let mut database = Database::prepare(connection).unwrap();
+        let known = &database.all_known().unwrap()["song"];
+        assert_eq!((known.bpm, known.key), (Some(128.0), Some(Key::read("4B"))));
+        let saved = database.lists().unwrap();
+        assert_eq!(saved.lists[0].tracks[0].title, "Song");
+        assert_eq!(saved.nights[0].tracks[0].track.title, "Song");
+        assert!(saved.files.is_empty());
+
+        let read = FileInfo {
+            seen: 100,
+            stamp: Some((5_000_000_000, 7)),
+            seconds: Some(61.5),
+            year: Some(1_999),
+            comment: "loud".into(),
+        };
+        let unread = FileInfo {
+            seen: 101,
+            ..Default::default()
+        };
+        let files = vec![("song".into(), read), ("other".into(), unread)];
+        for _ in 0..2 {
+            let change = Change::Files(files.clone());
+            database.save_change(&change).unwrap();
+        }
+        assert_eq!(database.lists().unwrap().files, files.into_iter().collect());
     }
 
     #[test]

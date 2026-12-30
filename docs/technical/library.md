@@ -1,11 +1,13 @@
 # Library
 
-`crates/looped/src/library/` finds the user's music and shows it. What the user sees is described in the feature sheets of the [library](../features/library.md) and of the [library for the night](../features/library-for-the-night.md).
+`crates/looped/src/library/` finds the user's music and shows it. What the user sees is described in the feature sheets of the [library](../features/library.md) and of the [library for the night](../features/library-for-the-night.md), and in the one of the [library at a glance](../features/library-at-a-glance.md).
 
 | File | Contents |
 |---|---|
 | `mod.rs` | `Library`: sources, search, order, Matches, selection, browse knob |
 | `lists.rs` | The lists of looped: queue, playlists, nights |
+| `details.rs` | Length, year, comment and date of each track |
+| `columns.rs` | Which columns are shown, and how wide |
 | `serato.rs` | Reads the database of Serato |
 | `folder.rs` | Looks for music in a folder |
 | `view.rs` | Draws everything |
@@ -18,7 +20,7 @@ Everything is read on other threads, which send what they find through a channel
 
 ## The database of looped
 
-One SQLite file, `%LOCALAPPDATA%\looped\looped.sqlite`, holds what looped has to remember: [beats](beats.md#database), [key](key-and-loudness.md#database), [cues and loops](cues-and-loops.md#remembering), [samples](sampler.md), [settings](settings.md#settings) and the lists below.
+One SQLite file, `%LOCALAPPDATA%\looped\looped.sqlite`, holds what looped has to remember: [beats](beats.md#database), [key](key-and-loudness.md#database), [cues and loops](cues-and-loops.md#remembering), [samples](sampler.md), [settings](settings.md#settings), the lists below and [what the files say](#what-the-files-say).
 
 - **Why not in the music files:** the data would follow a file that is moved, but a mistake of ours could damage the music.
 - **Tracks are recognised by their path.** A file that is moved or renamed loses its data. Recognising the contents would mean reading every file from beginning to end.
@@ -35,6 +37,21 @@ They are in the database. `playlist` and `playlist_track` hold the playlists, an
 **Nights.** A night ends when the last track of its history is older than the preferences say, 6 hours if untouched. This is checked at the start, at every track that counts, and while the window is drawn. New night ends it at once, and writes it in the column `ended`, or it would go on at the next start. Time comes from `Desktop::now`, which the tests replace.
 
 **Order.** The column chosen for the lists of ours is separate from the one of the other sources, and is forgotten when another source is opened. Tracks can be moved only when there is none, and no search or Matches.
+
+## What the files say
+
+`AllDetails` knows length, year, comment and date of the tracks by the key of their path, so every source shows the same, also the playlists, which do not save them.
+
+- When the sources have been read, a thread with low priority opens the files that are new or changed. Nothing is decoded: `loader::read_details` takes the length from the header and the rest from the tags. The comments in which iTunes writes numbers of its own are left out.
+- The table `file` remembers what was found, with size and time of the last change: at the next start a file with the same two is not opened. A file that cannot be read is remembered too, and tried again only when it changes.
+- `seen` is when looped first saw the file. It is the date shown for the tracks that are not in Serato.
+- Loading or analysing a track measures its length exactly, and that one replaces what the header said.
+- For year, comment and date Serato comes first, since the user may have written them there. For the length the file comes first: Serato often does not know it.
+- The list is put in order again only at the end of the reading, or it would keep moving under the hand.
+
+## Columns
+
+`Columns` holds what the user has chosen, and is saved in the [settings](settings.md#settings). `Columns::layout` takes the width there is and gives the place of each column: those that matter least are left out until the title has 170 points, and the title takes what remains. The headings and the rows use the same places.
 
 ## Matches
 

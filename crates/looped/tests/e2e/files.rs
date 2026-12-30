@@ -275,21 +275,30 @@ pub fn mp3_with_cues(text: &[u8], has_header: bool) -> AudioFile {
         &[0; 20],
     ]
     .concat();
-    let frame = |name: &[u8], content: &[u8]| {
-        let size = (content.len() as u32).to_be_bytes();
-        [name, &size, &[0, 0], content].concat()
-    };
-    let title = frame(b"TIT2", b"\0Two tones");
-    let frames = [title, frame(b"GEOB", &content)].concat();
-    let size = [21, 14, 7, 0].map(|bits| (frames.len() >> bits & 0x7F) as u8);
     let mut header = vec![0; if has_header { 417 } else { 0 }];
     if has_header {
         header[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x44]);
         header[36..40].copy_from_slice(b"Info");
     }
+    tagged_mp3(&[(b"TIT2", b"\0Two tones"), (b"GEOB", &content)], &header)
+}
+
+/// The MP3 of the fixtures with these fields in its tag, and nothing else.
+pub fn mp3_with_tags(fields: &[(&[u8; 4], &[u8])]) -> AudioFile {
+    tagged_mp3(fields, &[])
+}
+
+/// `header` is what comes before the sound.
+fn tagged_mp3(fields: &[(&[u8; 4], &[u8])], header: &[u8]) -> AudioFile {
+    let mut frames = Vec::new();
+    for (name, content) in fields {
+        let size = (content.len() as u32).to_be_bytes();
+        frames.extend([&name[..], &size, &[0, 0], content].concat());
+    }
+    let size = [21, 14, 7, 0].map(|bits| (frames.len() >> bits & 0x7F) as u8);
     // The sound comes after the 53 bytes of its own tag.
     let sound = fs::read(&*fixture("tone.mp3")).unwrap();
-    let bytes = [b"ID3\x03\0\0", &size[..], &frames, &header, &sound[53..]].concat();
+    let bytes = [b"ID3\x03\0\0", &size[..], &frames, header, &sound[53..]].concat();
     save("prepared.mp3", &bytes)
 }
 
