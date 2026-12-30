@@ -16,6 +16,7 @@ mod look;
 mod low_windows;
 mod mixer;
 mod mixing;
+mod mixtrack_pro_fx;
 mod night;
 mod output_device;
 mod preferences;

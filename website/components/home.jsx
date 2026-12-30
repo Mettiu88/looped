@@ -96,6 +96,7 @@ export const Home = () => (
         <h2>With a console</h2>
         <p>
           The Numark Mixtrack Platinum FX works in full: jog wheels, scratching, pads, lights and screens.
+          The Mixtrack Pro FX is supported too, but nobody has tried it on a real one yet.
           Other consoles work as sound cards for now, not with their controls.
         </p>
       </div>

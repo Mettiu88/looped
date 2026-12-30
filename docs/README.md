@@ -9,7 +9,7 @@ What each feature does, its limits, and the criteria that its tests check.
 | Decks and mixer | Sound | Library | Program |
 |---|---|---|---|
 | [Playing tracks](features/tracks.md) | [Key lock](features/key-lock.md) | [Library](features/library.md) | [Sound card](features/output-device.md) |
-| [Mixing](features/mixing.md) | [Effects](features/effects.md) | [Library for the night](features/library-for-the-night.md) | [Console](features/console.md) |
+| [Mixing](features/mixing.md) | [Effects](features/effects.md) | [Library for the night](features/library-for-the-night.md) | [Console](features/console.md), [Mixtrack Pro FX](features/mixtrack-pro-fx.md) |
 | [Mixer and headphones](features/mixer.md) | [Sampler](features/sampler.md) | [Key and loudness](features/key-and-loudness.md) | [Screens and Fader Cuts](features/screens.md) |
 | [Tempo](features/tempo.md) | [Ready-made sounds](features/ready-made-sounds.md) | | [Look of the window](features/look.md) |
 | [BPM, beat grid and SYNC](features/beat-grid.md) | [Scratch](features/scratch.md) | | [Settings and reconnection](features/settings.md) |
@@ -45,4 +45,4 @@ How the code works.
 
 Without another address, files are in `crates/looped/src/`.
 
-Reference: [messages of the Mixtrack Platinum FX](technical/mixtrack-platinum-fx.md), [files of Serato](technical/serato-files.md).
+Reference: [messages of the Mixtrack Platinum FX](technical/mixtrack-platinum-fx.md) and [of the Pro FX](technical/mixtrack-pro-fx.md), [files of Serato](technical/serato-files.md).

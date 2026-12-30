@@ -5,6 +5,7 @@
 
 pub mod hands;
 mod platinum_fx;
+mod pro_fx;
 mod screens;
 pub mod system;
 
@@ -18,12 +19,47 @@ use crate::pads::Mode;
 use crate::points::SLOTS;
 
 use hands::{Direct, Hands};
-pub use platinum_fx::PORT_NAME;
 use platinum_fx::{
-    Decoder, GOODBYE, HELLO, WHERE_ARE_YOU, choice_messages, effect_messages, light_messages,
-    mark_messages, number_messages,
+    GOODBYE, HELLO, WHERE_ARE_YOU, choice_messages, effect_messages, light_messages, mark_messages,
+    number_messages,
 };
 pub use screens::{Arrow, Screen};
+
+/// The consoles whose controls work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    PlatinumFx,
+    ProFx,
+}
+
+impl Model {
+    /// The first one that is there is used.
+    const ALL: [Self; 2] = [Self::PlatinumFx, Self::ProFx];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::PlatinumFx => "Mixtrack Platinum FX",
+            Self::ProFx => "Mixtrack Pro FX",
+        }
+    }
+
+    fn port_name(self) -> &'static str {
+        match self {
+            Self::PlatinumFx => platinum_fx::PORT_NAME,
+            Self::ProFx => pro_fx::PORT_NAME,
+        }
+    }
+
+    /// The one that is plugged in, if any.
+    pub fn find(midi: &dyn Midi) -> Option<Self> {
+        let mut models = Self::ALL.into_iter();
+        models.find(|model| model.is_present(midi))
+    }
+
+    pub fn is_present(self, midi: &dyn Midi) -> bool {
+        midi.is_present(self.port_name())
+    }
+}
 
 /// The numbers on the screens are updated 30 times per second, in seconds. A little less, because redraws do
 /// not come at exact times.
@@ -34,7 +70,8 @@ pub type Receive = Box<dyn FnMut(&[u8]) + Send>;
 
 /// The MIDI ports of the computer.
 pub trait Midi {
-    /// Opens both directions of the first port whose name contains `name`, if there is one.
+    /// Opens both directions of the first port whose name contains `name`, in lower case, if
+    /// there is one.
     fn connect(&self, name: &str, receive: Receive) -> Result<Option<Box<dyn Port>>>;
 
     fn is_present(&self, name: &str) -> bool;
@@ -136,9 +173,9 @@ pub struct DeckLights {
 
 /// The connected console.
 pub struct Console {
+    model: Model,
     port: Box<dyn Port>,
-    messages: Receiver<Vec<u8>>,
-    decoder: Decoder,
+    events: Receiver<Event>,
     /// What the lights and the screens are showing.
     lights: Vec<Vec<u8>>,
     marks: Vec<Vec<u8>>,
@@ -156,28 +193,37 @@ impl Console {
         chosen: [DeckId; 2],
         wake: impl Fn() + Send + 'static,
     ) -> Result<Option<Self>> {
-        let (sender, messages) = channel();
-        let mut direct = Direct::new(hands);
+        let Some(model) = Model::find(midi) else {
+            return Ok(None);
+        };
+        for deck in chosen {
+            hands.choose(deck);
+        }
+        let (sender, events) = channel();
+        let mut direct = Direct::new(model, hands);
         let receive = Box::new(move |message: &[u8]| {
-            direct.receive(message);
-            // Nobody listens any more if the console is being closed.
-            let _ = sender.send(message.to_vec());
-            wake();
+            if let Some(event) = direct.receive(message) {
+                // Nobody listens any more if the console is being closed.
+                let _ = sender.send(event);
+                wake();
+            }
         });
-        let Some(mut port) = midi.connect(PORT_NAME, receive)? else {
+        let Some(mut port) = midi.connect(model.port_name(), receive)? else {
             return Ok(None);
         };
         for message in HELLO {
             port.send(message)?;
         }
-        for message in choice_messages(chosen) {
-            port.send(&message)?;
+        if model == Model::PlatinumFx {
+            for message in choice_messages(chosen) {
+                port.send(&message)?;
+            }
         }
         port.send(WHERE_ARE_YOU)?;
         Ok(Some(Self {
+            model,
             port,
-            messages,
-            decoder: Decoder::default(),
+            events,
             lights: Vec::new(),
             marks: Vec::new(),
             numbers: Vec::new(),
@@ -187,12 +233,11 @@ impl Console {
 
     /// The next thing that was touched, if any.
     pub fn event(&mut self) -> Option<Event> {
-        while let Ok(message) = self.messages.try_recv() {
-            if let Some(event) = self.decoder.decode(&message) {
-                return Some(event);
-            }
-        }
-        None
+        self.events.try_recv().ok()
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
     }
 
     /// Sends only what has changed. An error means that the console is no longer there.
@@ -202,9 +247,15 @@ impl Console {
         chosen: [DeckId; 2],
         effects: [bool; Effect::ALL.len()],
     ) -> Result<()> {
-        let mut messages = choice_messages(chosen);
-        messages.extend(effect_messages(effects));
-        messages.extend(light_messages(decks));
+        let messages = match self.model {
+            Model::PlatinumFx => {
+                let mut messages = choice_messages(chosen);
+                messages.extend(effect_messages(effects));
+                messages.extend(light_messages(&decks));
+                messages
+            }
+            Model::ProFx => pro_fx::light_messages(decks, chosen, effects),
+        };
         send_changes(&mut *self.port, &mut self.lights, messages)
     }
 
@@ -216,6 +267,10 @@ impl Console {
         remaining: bool,
         elapsed: f64,
     ) -> Result<()> {
+        if self.model == Model::ProFx {
+            // It has none.
+            return Ok(());
+        }
         let marks = mark_messages(decks, remaining);
         send_changes(&mut *self.port, &mut self.marks, marks)?;
         self.numbers_age += elapsed;

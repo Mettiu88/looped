@@ -7,7 +7,7 @@ use super::{Arrow, DeckLights, Event, Knob, Screen};
 use crate::pads::Mode;
 use crate::points::SLOTS;
 
-pub const PORT_NAME: &str = "mixtrack";
+pub const PORT_NAME: &str = "mixtrack platinum fx";
 
 /// Ends the light show of the console, has it make its cuts with all the pads and not only with
 /// the first four.
@@ -29,7 +29,7 @@ const TOUCH: u8 = 0x06;
 const KEY_LOCK: u8 = 0x2B;
 const SCRATCH: u8 = 0x07;
 /// Sent by the console when a side passes to another deck, and to the console to do the same.
-const CHOOSE: u8 = 0x08;
+pub const CHOOSE: u8 = 0x08;
 const HEADPHONES: u8 = 0x1B;
 const SHIFT: u8 = 0x20;
 /// Pads and loops of deck A, and those of the others after them, are on channels of their own.
@@ -244,8 +244,9 @@ pub fn effect_messages(lit: [bool; Effect::ALL.len()]) -> Vec<Vec<u8>> {
     (0..).zip(lit).map(message).collect()
 }
 
-pub fn light_messages(decks: [DeckLights; DECKS]) -> Vec<Vec<u8>> {
-    let messages = |(channel, deck): (u8, DeckLights)| {
+/// Of the first decks, as many as there are.
+pub fn light_messages(decks: &[DeckLights]) -> Vec<Vec<u8>> {
+    let messages = |(channel, deck): (u8, &DeckLights)| {
         let light = |channel, number, on| [0x90 | channel, number, if on { LIT } else { DIM }];
         let button = |number, on| light(channel, number, on);
         let pads = |number, on| light(channel + PADS_CHANNEL, number, on);

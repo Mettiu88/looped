@@ -15,7 +15,7 @@ use looped_engine::{Beats, Command, DECKS, DeckId, crossfader_gains};
 use crate::audio::{self, Backend, Device, Output};
 use crate::beats::{self, Batch, Change, Found, TrackBeats};
 use crate::console::hands::{self, Hands, Use, Wheels};
-use crate::console::{Arrow, Console, DeckLights, Event, Midi, PORT_NAME, Screen};
+use crate::console::{Arrow, Console, DeckLights, Event, Midi, Model, Screen};
 use crate::database::Database;
 use crate::deck::{Deck, Held};
 use crate::desktop::Desktop;
@@ -1532,8 +1532,12 @@ impl App {
             response.on_hover_text(full);
             ui.add_space(8.0);
         };
+        let connected = self.console.as_ref().map(|console| {
+            let model = console.model().name();
+            format!("Console controls: connected. It is the {model}.")
+        });
         let (colour, short, full) = match &self.console_error {
-            _ if self.console.is_some() => (GREEN, "Console", "Console controls: connected."),
+            _ if let Some(connected) = &connected => (GREEN, "Console", connected.as_str()),
             // The reason is among the messages.
             Some(_) => (RED, "Console", "The controls of the console do not work."),
             None => (style::EDGE, "No console", "Console controls: not found."),
@@ -1987,6 +1991,8 @@ impl App {
             self.load_selected(deck);
         }
         if let Some(deck) = chosen {
+            // Not in `choose`: a console that asked may already have asked for something else.
+            self.hands.choose(deck);
             self.choose(deck);
         }
     }

@@ -31,6 +31,8 @@ use looped::waveform_view::POSITION_COLOUR;
 use crate::files::{AudioFile, new_path};
 
 pub const CONSOLE: &str = "Speakers (2- MixTrack Platinum FX)";
+/// Another model, with two decks and no screens.
+pub const PRO_FX: &str = "Speakers (2- MixTrack Pro FX)";
 pub const MONITOR: &str = "Monitor";
 pub const SAMPLE_RATE: u32 = 44_100;
 /// About three points of the window, compared to the width of a large waveform.
@@ -65,9 +67,13 @@ impl Drop for FakeStream {
     }
 }
 
-/// The console has 4 channels, every other device 2.
+/// The consoles have 4 channels, every other device 2.
 fn channels(name: &str) -> usize {
-    if name == CONSOLE { 4 } else { 2 }
+    if [CONSOLE, PRO_FX].contains(&name) {
+        4
+    } else {
+        2
+    }
 }
 
 impl Backend for FakeAudio {
@@ -307,6 +313,8 @@ impl File for FakeFile {
 #[derive(Default)]
 struct ConsoleState {
     present: bool,
+    /// The name of its port. None for that of `CONSOLE`.
+    name: Option<&'static str>,
     /// Another program is using it.
     busy: bool,
     /// Takes the messages to the app.
@@ -314,6 +322,13 @@ struct ConsoleState {
     /// What it answers when asked for its positions.
     positions: Vec<[u8; 3]>,
     received: Vec<Vec<u8>>,
+}
+
+impl ConsoleState {
+    fn is_there(&self, name: &str) -> bool {
+        let own = self.name.unwrap_or(CONSOLE);
+        self.present && own.to_lowercase().contains(name)
+    }
 }
 
 /// The controls of a console that exists only in memory. Clones share the same state.
@@ -325,7 +340,7 @@ struct FakePort(FakeMidi);
 impl Midi for FakeMidi {
     fn connect(&self, name: &str, receive: Receive) -> Result<Option<Box<dyn Port>>> {
         let mut state = self.0.borrow_mut();
-        if !state.present || !CONSOLE.to_lowercase().contains(name) {
+        if !state.is_there(name) {
             return Ok(None);
         }
         if state.busy {
@@ -336,8 +351,8 @@ impl Midi for FakeMidi {
         Ok(Some(Box::new(FakePort(self.clone()))))
     }
 
-    fn is_present(&self, _name: &str) -> bool {
-        self.0.borrow().present
+    fn is_present(&self, name: &str) -> bool {
+        self.0.borrow().is_there(name)
     }
 }
 
@@ -437,6 +452,19 @@ impl TestApp {
         midi.0.borrow_mut().present = true;
         midi.0.borrow_mut().positions = positions.to_vec();
         Self::launch(&[MONITOR, CONSOLE], false, midi, None)
+    }
+
+    /// Only a console with this name, controls and sound card.
+    pub fn start_with_model(name: &'static str) -> Self {
+        let midi = FakeMidi::default();
+        midi.0.borrow_mut().present = true;
+        midi.0.borrow_mut().name = Some(name);
+        Self::launch(&[name], false, midi, None)
+    }
+
+    /// From now on this is the console whose cable is moved by `set_console`.
+    pub fn set_model(&mut self, name: &'static str) {
+        self.midi.0.borrow_mut().name = Some(name);
     }
 
     fn launch(devices: &[&str], broken: bool, midi: FakeMidi, places: Option<&Places>) -> Self {

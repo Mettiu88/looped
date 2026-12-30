@@ -329,8 +329,8 @@ impl App {
         let console = Console::connect(self.midi.as_ref(), self.hands.clone(), self.chosen, wake);
         self.console_error = console.as_ref().err().map(|error| format!("{error:#}"));
         self.console = console.unwrap_or_default();
-        if self.console.is_some() {
-            tracing::info!("console controls connected");
+        if let Some(console) = &self.console {
+            tracing::info!("console controls connected: {}", console.model().name());
         }
     }
 
@@ -341,9 +341,10 @@ impl App {
             return;
         }
         self.console_checked = 0.0;
-        match (self.midi.is_present(PORT_NAME), &self.console) {
-            (true, None) => self.try_console(),
-            (false, Some(_)) => self.disconnect_console(),
+        let midi = self.midi.as_ref();
+        match &self.console {
+            None if Model::find(midi).is_some() => self.try_console(),
+            Some(console) if !console.model().is_present(midi) => self.disconnect_console(),
             _ => {}
         }
     }

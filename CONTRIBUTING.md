@@ -6,7 +6,7 @@ Thank you for looking here. These rules apply to everyone, people and AI agents 
 
 - **A bug:** open an issue with what you did, what you expected and what happened. The file `%LOCALAPPDATA%\looped\looped.log` helps. It contains names of files and devices of yours: read it before attaching it.
 - **A feature:** open an issue first, so that we agree on what it does before you write it.
-- **Another console:** open an issue with its model. [Messages of the Mixtrack Platinum FX](docs/technical/mixtrack-platinum-fx.md) shows what we need to know, and `crates/looped/src/console/platinum_fx.rs` is the only file that knows that console.
+- **Another console:** open an issue with its model. [Messages of the Mixtrack Platinum FX](docs/technical/mixtrack-platinum-fx.md) shows what we need to know, and in `crates/looped/src/console/` each console has a file of its own. If you have a Mixtrack Pro FX, [this list](docs/technical/mixtrack-pro-fx.md#to-be-checked) is waiting for you.
 - **A small correction:** go straight to the pull request.
 
 ## Setup

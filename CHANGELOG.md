@@ -2,6 +2,11 @@
 
 What changes for who uses looped. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Controls and lights of the Numark Mixtrack Pro FX. **Nobody has tried them on a real one yet**: if you have it, tell us how it goes.
+- The window says which console is connected. Other Mixtracks are no longer taken for a Platinum FX: they work as sound cards only.
+
 ## 0.2.0 - 2026-12-29
 
 - Keyboard shortcuts for decks, crossfader and library. Buttons say their key under the mouse, and the preferences turn off those of decks and crossfader, or change their keys.

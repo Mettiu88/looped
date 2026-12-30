@@ -2,13 +2,13 @@
 
 ## What it does
 
-Controls looped from the Numark Mixtrack Platinum FX: a whole mix can be done without touching the mouse. This sheet covers connection, decks and mixer. The rest is described with each feature: [library](library.md#from-the-console), [pads and loops](cues-and-loops.md#on-the-console), [scratch](scratch.md), [four decks](four-decks.md), [effects](effects.md#on-the-console), [screens](screens.md).
+Controls looped from the Numark Mixtrack Platinum FX: a whole mix can be done without touching the mouse. The [Mixtrack Pro FX](mixtrack-pro-fx.md) works in the same way, but for what its sheet says. This sheet covers connection, decks and mixer. The rest is described with each feature: [library](library.md#from-the-console), [pads and loops](cues-and-loops.md#on-the-console), [scratch](scratch.md), [four decks](four-decks.md), [effects](effects.md#on-the-console), [screens](screens.md).
 
 ## Behaviour
 
 ### Connection
 
-- The console is looked for at startup and with Refresh, together with its sound card, and [by itself](settings.md#when-a-cable-comes-loose) once a second. The window says whether its controls are connected, or why not.
+- The console is looked for at startup and with Refresh, together with its sound card, and [by itself](settings.md#when-a-cable-comes-loose) once a second. The window says whether its controls are connected and which model it is, or why not.
 - If it is unplugged, the window says so and everything can still be done with the mouse.
 - On connection the console is asked for the position of its faders and knobs, and the window takes them. If it does not answer, each control is aligned the first time it is moved.
 
@@ -47,7 +47,7 @@ Each deck has one point to go back to, at the beginning when a track is loaded. 
 
 ## Not included
 
-Other consoles, mapping chosen by the user.
+Consoles other than these two, mapping chosen by the user.
 
 ## Acceptance criteria
 

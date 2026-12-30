@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use looped_engine::{Command, DECKS, DeckId};
 
-use super::Event;
 use super::platinum_fx::Decoder;
+use super::{Event, Model, pro_fx};
 use crate::audio::Sender;
 
 /// How far a step of the wheel moves a track under a hand, in seconds. A turn has about 1,000
@@ -28,7 +28,7 @@ pub enum Use {
 }
 
 /// Tells the uses of the wheels apart. The thread of the console and the window have one each
-/// and, as they see the same messages, they agree.
+/// and, as they see the same events, they agree.
 #[derive(Default)]
 pub struct Wheels {
     /// For each side: a change of deck may come between the press and the release.
@@ -82,6 +82,8 @@ pub struct Hands {
     engine: Mutex<Option<Sender>>,
     /// Decks whose Scratch button is off.
     no_scratch: [AtomicBool; DECKS],
+    /// Whether each side is for its second deck, C or D. Only for consoles that do not say it.
+    second: [AtomicBool; 2],
 }
 
 impl Hands {
@@ -98,6 +100,20 @@ impl Hands {
         self.no_scratch[deck as usize].store(!on, Relaxed);
     }
 
+    /// The deck of each side, for a console that does not know it.
+    fn chosen(&self) -> [DeckId; 2] {
+        [DeckId::A, DeckId::B].map(|deck| {
+            let is_second = self.second[deck.side()].load(Relaxed);
+            if is_second { deck.sibling() } else { deck }
+        })
+    }
+
+    /// Passes a side to a deck.
+    pub fn choose(&self, deck: DeckId) {
+        let is_second = matches!(deck, DeckId::C | DeckId::D);
+        self.second[deck.side()].store(is_second, Relaxed);
+    }
+
     fn send(&self, command: Command) {
         let engine = self.engine.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(engine) = &*engine {
@@ -110,24 +126,35 @@ impl Hands {
 
 /// Lives on the thread of the console.
 pub struct Direct {
+    model: Model,
     hands: Arc<Hands>,
     decoder: Decoder,
     wheels: Wheels,
 }
 
 impl Direct {
-    pub fn new(hands: Arc<Hands>) -> Self {
+    pub fn new(model: Model, hands: Arc<Hands>) -> Self {
         Self {
+            model,
             hands,
             decoder: Decoder::default(),
             wheels: Wheels::default(),
         }
     }
 
-    pub fn receive(&mut self, message: &[u8]) {
-        let Some(event) = self.decoder.decode(message) else {
-            return;
+    /// Returns what was touched, for the window.
+    pub fn receive(&mut self, message: &[u8]) -> Option<Event> {
+        let event = match self.model {
+            Model::PlatinumFx => self.decoder.decode(message)?,
+            Model::ProFx => {
+                let message = pro_fx::translate(message, self.hands.chosen())?;
+                self.decoder.decode(&message)?
+            }
         };
+        if let Event::Choose(deck) = event {
+            // At once: the next message is already for this deck.
+            self.hands.choose(deck);
+        }
         if let Event::Crossfader(position) | Event::Cut(position) = event {
             self.hands.send(Command::SetCrossfader(position));
         }
@@ -143,6 +170,7 @@ impl Direct {
             }
             Some(Use::Travel(..)) | None => {}
         }
+        Some(event)
     }
 }
 

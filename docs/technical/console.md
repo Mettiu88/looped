@@ -1,19 +1,20 @@
 # Console
 
-`crates/looped/src/console/` turns the messages of the Numark Mixtrack Platinum FX into events, and the state of the decks into lights. What the user sees is described in the [feature sheet](../features/console.md), the messages in [a document of their own](mixtrack-platinum-fx.md).
+`crates/looped/src/console/` turns the messages of the Numark Mixtrack Platinum FX and Pro FX into events, and the state of the decks into lights. What the user sees is described in the feature sheets, [console](../features/console.md) and [Mixtrack Pro FX](../features/mixtrack-pro-fx.md), the messages in documents of their own, [one](mixtrack-platinum-fx.md) for [each](mixtrack-pro-fx.md).
 
 | File | Contents |
 |---|---|
-| `mod.rs` | `Console`, the events, and the traits `Midi` and `Port` |
-| `platinum_fx.rs` | The messages of this console, and nothing else |
+| `mod.rs` | `Console`, `Model`, the events, and the traits `Midi` and `Port` |
+| `platinum_fx.rs` | The messages of the Platinum FX, and nothing else |
+| `pro_fx.rs` | The Pro FX, translated into the messages of the other one |
 | `hands.rs` | What a wheel is being used for, and the direct path to the engine |
 | `screens.rs` | What a screen shows, whatever the messages |
 | `system.rs` | The real MIDI ports, through midir |
 
 ## From the hand to the sound
 
-1. midir calls us from its own thread. Wheel and crossfader are sent to the engine at once, as described [below](#the-direct-path). Every message then goes into a queue and the window is woken up.
-2. `App::logic` empties the queue. `Decoder` turns each message into an `Event`, with positions already scaled from 0 to 1 or from -1 to 1.
+1. midir calls us from its own thread. Wheel and crossfader are sent to the engine at once, as described [below](#the-direct-path). `Decoder` turns each message into an `Event`, with positions already scaled from 0 to 1 or from -1 to 1. Every event then goes into a queue and the window is woken up.
+2. `App::logic` empties the queue.
 3. `App::handle` changes the state and sends the command to the engine, exactly as the mouse does. That is why window and console cannot disagree.
 
 `logic` runs before every redraw, and also while the window is minimised, when nothing is drawn. Why the console goes through the window is explained in [architecture](architecture.md#window-and-console).
@@ -22,19 +23,19 @@ Unknown, incomplete and longer messages are ignored. The tempo comes in two mess
 
 ## Connection
 
-The console is looked for by name at startup, with Refresh, and once a second as long as it is not there. We send it the end of its light show, the choice of all eight pads for Fader Cuts, the deck of each side, and a request for its positions: it answers with a message for every fader and knob, which are handled like any other. Nothing special happens if it does not answer.
+The console is looked for by name, that of each `Model` in turn, at startup, with Refresh, and once a second as long as it is not there. We send it the end of its light show, the choice of all eight pads for Fader Cuts, the deck of each side, and a request for its positions: it answers with a message for every fader and knob, which are handled like any other. Nothing special happens if it does not answer.
 
 Windows does not say when a MIDI device is unplugged, so once a second we check that the port is still in the list, which takes 0.3 ms. See also [connections](settings.md#connections). Buttons and platters that were held at that moment are released, or a deck would stay pushed or still for ever.
 
 ## The direct path
 
-`Direct::receive` runs on the thread of midir. It sends the touch of the platter, the steps of the wheel and the crossfader to the engine, through the same queue as the window ([why](architecture.md#window-and-console)). The window sees the same messages later: it shows the crossfader and the position, without sending them again.
+`Direct::receive` runs on the thread of midir. It sends the touch of the platter, the steps of the wheel and the crossfader to the engine, through the same queue as the window ([why](architecture.md#window-and-console)). The window sees the same events later: it shows the crossfader and the position, without sending them again.
 
-`Hands` is what the two threads share: the queue of the engine that is playing now, and which decks have scratching turned off.
+`Hands` is what the two threads share: the queue of the engine that is playing now, which decks have scratching turned off and, for the Pro FX, the deck of each side.
 
 ## Jog wheels
 
-A turn is about 1,000 steps. `Wheels` decides what each message is for. The thread of the console and the window have one each and, as they see the same messages, they agree.
+A turn is about 1,000 steps. `Wheels` decides what each message is for. The thread of the console and the window have one each and, as they see the same events, they agree.
 
 | Use | When | Who acts |
 |---|---|---|
@@ -55,6 +56,8 @@ The console has two sides for four decks, and its messages already say which dec
 
 The hand may be on the platter, or on Shift, when the deck changes, and leave on the other one. So `Wheels` keeps Shift by side, and a touch that ends frees both decks of its side.
 
+**The Pro FX only knows A and B.** `pro_fx::translate` puts in each message the deck that is chosen for that side, and makes of Shift with Scratch a request for the other one. `Hands` keeps the choice, so that the next message is already for the new deck even if the window is busy. From there on it is as if a Platinum FX had spoken. Lights go the other way: each side shows its chosen deck.
+
 ## Cue point
 
 `Deck` keeps the point and whether the deck is only being previewed, that is playing as long as Cue is held. Releasing Cue goes back only in that case, so pressing Play meanwhile makes the track go on. The button in the window calls the same function.
@@ -70,6 +73,8 @@ Holding Auto Loop for half a second leads to the saved loops. `App::logic` measu
 At every update the wanted lights are computed from the state and compared with those already sent: only the differences go out. When the program closes, the lights are dimmed and the console is told that we are leaving.
 
 ## Screens
+
+Only for the Platinum FX: the Pro FX has none.
 
 `App::screen` says what each deck shows, and `mark_messages` and `number_messages` turn it into messages, again sending only what has changed. The marks go out at every redraw: the platter has 52 for each turn of 1.8 seconds, so about 29 per second. While a track plays the time always changes, and its messages are longer, so numbers are updated 30 times per second at most: `Console::show_screens` counts the time since the last one. What changes meanwhile is sent at the next update.
 
